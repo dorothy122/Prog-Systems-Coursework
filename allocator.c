@@ -77,9 +77,8 @@ while (!done) {
 	// find if current block is free
 	struct blockHeader *header = (struct blockHeader *)pos;
 	if (header->allocated == 0) { // not allocated
-		// check if enough space 
-		int available_space = header->size; 
-		// TODO: the header takes up space as well so need to account for that 
+		// check if enough space (account for header using the space)
+		size_t available_space = (header->size) - sizeof(struct blockHeader); 
 		if (available_space >= size) { // space found 
 			// return found space
 			header->allocated = 1;
