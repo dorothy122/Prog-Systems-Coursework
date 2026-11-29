@@ -67,10 +67,10 @@ void* mm_malloc(size_t size) {
 
 // find space
 int done = 0;
-int *pos = heap_start; // TODO: change data type (int advances in increments of sizeof(int))
+uint8_t *pos = heap_start; // uint8_t so that it increments in bytes 
 while (!done) {
 	// check if reached end
-	if (pos == (*heap_start + total_heap_size)) { // TODO: could go past end of heap (not equality)
+	if (pos >= (heap_start + total_heap_size)) { // >= as could go past end of heap
 		done = 1;
 	};
 
@@ -86,7 +86,7 @@ while (!done) {
 			// TODO: if more space than needed, need to create new header for the new block of free space
 
 
-			return (pos + sizeof(struct blockHeader)); // TODO: is sizeof(blockHeader) int or bytes?
+			return (pos + sizeof(struct blockHeader)); // returns the address IMMEDIETLY after the header
 		};
 	};
 	pos = pos + header->size; // TODO: validate header size incase its zero or corrupted
