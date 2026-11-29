@@ -45,21 +45,17 @@ for (int i = 0; i < 5; i++) {
 	printf("%d\n", repeating_pattern[i]);
 };
 
-
 // set up memory-management metadata (how it will keep track of which blocks 
-	// are free, which are allocated, how large each is, where each starts + ends),
-
+	// are free, which are allocated, how large each is, where each starts + ends)
 // initialise first block header (empty so one header)
 struct blockHeader *start_header = (struct blockHeader *)heap;
 start_header->size = heap_size;
 start_header->allocated = 0;
 
 
-// prepare heap for allocation
-
-
-
 return 0;
+
+// return non zero on failure
 
 }
 
@@ -67,6 +63,30 @@ void* mm_malloc(size_t size) {
 // Allocate a payload of size bytes. 
 // Return a valid aligned pointer or NULL if the request cannot be satisfied safely. 
 
+// find space
+int done = 0;
+int *pos = heap_start;
+while (!done) {
+	// check if reached end
+	if (pos == (*heap_start + total_heap_size)) {
+		done = 1;
+	};
+
+	// find if current block is free
+	struct blockHeader *header = (struct blockHeader *)pos;
+	if (header->allocated == 0) { // not allocated
+		// check if enough space 
+		int available_space = header->size;
+		if (available_space >= size) { // space found
+			// return found space
+			header->allocated = 1;
+			return (pos + sizeof(struct blockHeader));
+		};
+	};
+	pos = pos + header->size;
+};
+
+return NULL;
 
 }
 
