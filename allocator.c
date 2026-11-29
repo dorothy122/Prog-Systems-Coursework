@@ -60,15 +60,17 @@ return 0;
 }
 
 void* mm_malloc(size_t size) {
-// Allocate a payload of size bytes. 
+// Allocate a payload of size BYTES. 
 // Return a valid aligned pointer or NULL if the request cannot be satisfied safely. 
+
+// TODO: what does 'valid aligned pointer' mean - consider if header size + requested allocation size need to be rounded up to an alignment boundary??
 
 // find space
 int done = 0;
-int *pos = heap_start;
+int *pos = heap_start; // TODO: change data type (int advances in increments of sizeof(int))
 while (!done) {
 	// check if reached end
-	if (pos == (*heap_start + total_heap_size)) {
+	if (pos == (*heap_start + total_heap_size)) { // TODO: could go past end of heap (not equality)
 		done = 1;
 	};
 
@@ -76,14 +78,18 @@ while (!done) {
 	struct blockHeader *header = (struct blockHeader *)pos;
 	if (header->allocated == 0) { // not allocated
 		// check if enough space 
-		int available_space = header->size;
-		if (available_space >= size) { // space found
+		int available_space = header->size; 
+		// TODO: the header takes up space as well so need to account for that 
+		if (available_space >= size) { // space found 
 			// return found space
 			header->allocated = 1;
-			return (pos + sizeof(struct blockHeader));
+			// TODO: if more space than needed, need to create new header for the new block of free space
+
+
+			return (pos + sizeof(struct blockHeader)); // TODO: is sizeof(blockHeader) int or bytes?
 		};
 	};
-	pos = pos + header->size;
+	pos = pos + header->size; // TODO: validate header size incase its zero or corrupted
 };
 
 return NULL;
