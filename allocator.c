@@ -7,7 +7,7 @@
 uint8_t *heap_start;
 size_t total_heap_size;
 unsigned char repeating_pattern[] = {0,0,0,0,0}; // global so that mm_free() can access it 
-size_t alignmentRequirement = _Alignof(max_align_t);
+
 
 // store a blockHeader in first position of each block of memory in the heap 
 struct blockHeader {
@@ -42,6 +42,9 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 heap_start = heap;
 total_heap_size = heap_size;
 
+// TODO: check heap start is aligned 
+
+
 // detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 for (int i = 0; i < 5; i++) {
 	repeating_pattern[i] = *(heap + i);
@@ -73,8 +76,7 @@ int done = 0;
 uint8_t *pos = heap_start; // uint8_t so that it increments in bytes 
 
 // align size
-size_t alignedSize = ((size + alignmentRequirement - 1)/alignmentRequirement)*alignmentRequirement;
-
+size_t alignedSize = (size + 39/40)*40;
 
 while (!done) {
 	// check if reached end
