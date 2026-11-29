@@ -80,12 +80,22 @@ while (!done) {
 		// check if enough space (account for header using the space)
 		size_t available_space = (header->size) - sizeof(struct blockHeader); 
 		if (available_space >= size) { // space found 
-			// return found space
+			// set block allocated
 			header->allocated = 1;
-			// TODO: if more space than needed, need to create new header for the new block of free space
 
+			// create new header for the new block of free space
+			size_t *new_block;
+			size_t new_size = available_space - size;
+			// cant create header if not space for it 
+			if (new_size < sizeof(struct blockHeader)) { // THINK: but if only has space for the header cant store anything? Could leave with previous block? or wait for deframgmentation?
+				new_block = pos + sizeof(struct blockHeader) + size;
+				struct blockHeader *new_header = (struct blockHeader *)new_block;
+				new_header->size = new_size;
+				new_header->allocated = 0;
+			};
 
-			return (pos + sizeof(struct blockHeader)); // returns the address IMMEDIETLY after the header
+			// return the address IMMEDIETLY after the header
+			return (pos + sizeof(struct blockHeader)); 
 		};
 	};
 	pos = pos + header->size; // TODO: validate header size incase its zero or corrupted
