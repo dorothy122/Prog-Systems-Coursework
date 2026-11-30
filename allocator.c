@@ -8,7 +8,6 @@ uint8_t *heap_start;
 size_t total_heap_size;
 unsigned char repeating_pattern[] = {0,0,0,0,0}; // global so that mm_free() can access it 
 
-
 // store a blockHeader in first position of each block of memory in the heap 
 struct blockHeader {
 	size_t size;
@@ -42,9 +41,6 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 heap_start = heap;
 total_heap_size = heap_size;
 
-// TODO: check heap start is aligned 
-
-
 // detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 for (int i = 0; i < 5; i++) {
 	repeating_pattern[i] = *(heap + i);
@@ -53,11 +49,11 @@ for (int i = 0; i < 5; i++) {
 
 // set up memory-management metadata (how it will keep track of which blocks 
 	// are free, which are allocated, how large each is, where each starts + ends)
+
 // initialise first block header (empty so one header)
 struct blockHeader *start_header = (struct blockHeader *)heap;
 start_header->size = heap_size;
 start_header->allocated = 0;
-
 
 return 0;
 
@@ -69,14 +65,19 @@ void* mm_malloc(size_t size) {
 // Allocate a payload of size BYTES. 
 // Return a valid aligned pointer or NULL if the request cannot be satisfied safely. 
 
-// TODO: what does 'valid aligned pointer' mean - consider if header size + requested allocation size need to be rounded up to an alignment boundary??
+const size_t ALIGNEMENT_REQU = 40;
+const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
+
+// TODO: what if size = 0
+
+
 
 // find space
 int done = 0;
 uint8_t *pos = heap_start; // uint8_t so that it increments in bytes 
 
 // align size
-size_t alignedSize = (size + 39/40)*40;
+size_t alignedSize = ((size + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 
 while (!done) {
 	// check if reached end
@@ -86,26 +87,34 @@ while (!done) {
 
 	// find if current block is free
 	struct blockHeader *header = (struct blockHeader *)pos;
+
 	if (header->allocated == 0) { // not allocated
-		// check if enough space (account for header using the space)
-		size_t available_space = (header->size) - sizeof(struct blockHeader); 
+
+		// check if enough space (account for header using the space + alignement)
+		size_t available_space = (header->size) - ALIGNED_HEADER_SIZE; 
+
 		if (available_space >= alignedSize) { // space found 
-			// check aligned 
-			uint8_t assignedPos = pos + sizeof(struct blockHeader);
+			// ensure aligned 
+			uint8_t *assignedPos = pos + ALIGNED_HEADER_SIZE;
 
-
-			// set block allocated
+			// set block header info
 			header->allocated = 1;
+			header->size = ALIGNED_HEADER_SIZE + alignedSize;
 
 			// create new header for the new block of free space
-			size_t *new_block;
+			uint8_t *new_block;
 			size_t new_size = available_space - alignedSize;
 			// cant create header if not space for it 
-			if (new_size < sizeof(struct blockHeader)) { // THINK: but if only has space for the header cant store anything? Could leave with previous block? or wait for deframgmentation?
-				new_block = pos + sizeof(struct blockHeader) + alignedSize;
+			if (new_size >= ALIGNED_HEADER_SIZE + ALIGNEMENT_REQU) { // THINK: but if only has space for the header cant store anything? Could leave with previous block? or wait for deframgmentation?
+				// TODO: make sure dont overwrite next blocks header
+
+
+
+				new_block = pos + ALIGNED_HEADER_SIZE + alignedSize;
 				struct blockHeader *new_header = (struct blockHeader *)new_block;
 				new_header->size = new_size;
 				new_header->allocated = 0;
+
 			};
 
 			// return the address IMMEDIETLY after the header
