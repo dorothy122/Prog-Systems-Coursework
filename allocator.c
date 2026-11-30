@@ -68,16 +68,20 @@ void* mm_malloc(size_t size) {
 const size_t ALIGNEMENT_REQU = 40;
 const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 
-// TODO: what if size = 0
-
-
-
-// find space
-int done = 0;
-uint8_t *pos = heap_start; // uint8_t so that it increments in bytes 
+// error if size = 0
+if (size == 0) {
+	return NULL;
+};
 
 // align size
 size_t alignedSize = ((size + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
+
+// ------------------
+// loop to find space
+// ------------------
+
+int done = 0;
+uint8_t *pos = heap_start; // uint8_t so that it increments in bytes 
 
 while (!done) {
 	// check if reached end
@@ -85,16 +89,15 @@ while (!done) {
 		done = 1;
 	};
 
-	// find if current block is free
+	// get current block header
 	struct blockHeader *header = (struct blockHeader *)pos;
-
-	if (header->allocated == 0) { // not allocated
-
-		// check if enough space (account for header using the space + alignement)
+	// check if free
+	if (header->allocated == 0) { 
+		// determine space available in that block
 		size_t available_space = (header->size) - ALIGNED_HEADER_SIZE; 
-
-		if (available_space >= alignedSize) { // space found 
-			// ensure aligned 
+		// check if big enough space
+		if (available_space >= alignedSize) { 
+			// ensure start pointer aligned 
 			uint8_t *assignedPos = pos + ALIGNED_HEADER_SIZE;
 
 			// set block header info
@@ -105,16 +108,13 @@ while (!done) {
 			uint8_t *new_block;
 			size_t new_size = available_space - alignedSize;
 			// cant create header if not space for it 
-			if (new_size >= ALIGNED_HEADER_SIZE + ALIGNEMENT_REQU) { // THINK: but if only has space for the header cant store anything? Could leave with previous block? or wait for deframgmentation?
-				// TODO: make sure dont overwrite next blocks header
-
-
-
+			if (new_size >= ALIGNED_HEADER_SIZE + ALIGNEMENT_REQU) { 
+				// determine end of allocated space
 				new_block = pos + ALIGNED_HEADER_SIZE + alignedSize;
+				// make new header
 				struct blockHeader *new_header = (struct blockHeader *)new_block;
 				new_header->size = new_size;
 				new_header->allocated = 0;
-
 			};
 
 			// return the address IMMEDIETLY after the header
