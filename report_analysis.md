@@ -15,3 +15,10 @@ To cite an external source, use the same named citation format:
 ```text
 [^example2008]
 ```
+-----------------------------------------------------------------
+
+| Test / workload | Measurement | Observation |
+| --- | ---: | --- |
+| Allocate 10 bytes | Returned pointer was aligned | Pass |
+| Allocate 10 bytes | Block Splitting - new header made | Pass - correct size updated |
+| Free an allocation | Repeated Pattern Filled | Correctly filled starting from correct point | 

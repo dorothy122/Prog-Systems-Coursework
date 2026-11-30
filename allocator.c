@@ -8,9 +8,6 @@ uint8_t *heap_start;
 size_t total_heap_size;
 unsigned char repeating_pattern[] = {0,0,0,0,0}; // global so that mm_free() can access it 
 const size_t ALIGNEMENT_REQU = 40;
-const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
-
-
 
 // store a blockHeader in first position of each block of memory in the heap 
 struct blockHeader {
@@ -18,18 +15,59 @@ struct blockHeader {
 	int allocated; // 1 = allocated, 0 = not 
 };
 
+// global determine aligned header size (ensure data store is aligned)
+const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
+
 
 int main() {
 
 	// example testharness that just initialises a heap with a repeating pattern 
-	uint8_t heap[50];
+	uint8_t heap[400];
 	uint8_t pattern[5] = {0xA5, 0x5A, 0xC3, 0x3C, 0x96};
-	for (int i = 0; i < 50; i++) {
+	for (int i = 0; i < 400; i++) {
 		heap[i] = pattern[i%5];
 	};
 
 	int result = mm_init(heap, sizeof(heap));
-	//printf("\nResult: %d\n", result);
+	printf("\nAligned header size: %d", ALIGNED_HEADER_SIZE);
+
+	// ------------
+	// test malloc
+	// ------------
+	uint8_t *p = mm_malloc(10);
+	printf("\nmalloc: %p", p); // check returns an address
+	
+	// check header properties 
+	struct blockHeader *header = (struct blockHeader *)(p-ALIGNED_HEADER_SIZE);
+	printf("\nallocated: %d", header->allocated);
+	printf("\nsize: %zu", header->size); // should = 40 + ALIGNED_HEADER_SIZE?
+
+	// check block splitting
+	uint8_t *ptr = p + header->size - ALIGNED_HEADER_SIZE;
+	struct blockHeader *next_header = (struct blockHeader *)ptr;
+	printf("\n");
+	printf("\nnext header allocated: %d", next_header->allocated);
+	printf("\nnext header size: %zu", next_header->size);
+
+
+	// write some data
+	for (int i = 0; i < 10; i++) {
+		p[i] = 5;
+	};
+	// confirm it was written
+	for (uint8_t i = 0; i < 10; i++) {
+		printf("\n%d", p[i]);
+	}
+	
+	// ---------
+	// test free
+	// ---------
+
+	// check correctly replaces the pattern 
+	mm_free(p);
+	for (uint8_t i = 0; i < 10; i++) {
+		printf("\n%d", p[i]);
+	}
 
 
 };
@@ -88,6 +126,7 @@ void* mm_malloc(size_t size) {
 		// check if reached end
 		if (pos >= (heap_start + total_heap_size)) { // >= as could go past end of heap
 			done = 1;
+			break;
 		};
 
 		// get current block header
@@ -151,7 +190,12 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
 	// validate ptr (not null, within the heap, is currently allocated)
-	if (ptr == NULL && ptr < heap_start && ptr > (heap_start + total_heap_size)) {
+	if (ptr == NULL) {
+		return;
+	}
+
+	ptr = (uint8_t *)ptr;
+	if (ptr < heap_start && ptr > (heap_start + total_heap_size)) {
 		return;
 	}
 
@@ -167,8 +211,8 @@ void mm_free(void *ptr) {
 	header->allocated = 0;
 
 	// fill with repeating values 
-	uint8_t *end = (uint8_t *)ptr + header->size - ALIGNED_HEADER_SIZE;
-	for (uint8_t *pos = (uint8_t *)ptr; pos < end; pos++) {
+	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
+	for (uint8_t *pos = ptr; pos < end; pos++) {
 		// determine position in repeating pattern relative to heap start 
 		uint8_t i = (pos - heap_start) % 5;
 		*pos = repeating_pattern[i]; 
