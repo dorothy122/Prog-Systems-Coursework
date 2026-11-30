@@ -170,13 +170,66 @@ void* mm_malloc(size_t size) {
 
 int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 // Read len bytes beginning at offset within an allocated payload. 
-//Return the number of bytes read, or 0 if the pointer, range or 
-// allocation is invalid or corrupted. 
+// Return the number of bytes read, or 0 if the pointer, range or allocation is invalid or corrupted. 
+
+// ptr = start of the block
+// offset = read from this many bytes into the block
+// buf = copy data to here
+// len = num bytes to read
+
+	// -------------------
+	// validate parameters
+	// -------------------
+
+	// validate ptr
+	if (ptr == NULL) {
+		return 0;
+	};
+	ptr = (uint8_t *)ptr;
+	// if outside the heap
+	if (ptr < heap_start || ptr >= (heap_start + total_heap_size)) {
+		return 0;
+	};
+	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start) {
+		return 0;
+	};
+
+	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
+	struct blockHeader *header = (struct blockHeader *)header_ptr;
+	// if corrupted header or no data in this block
+	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE) {
+		return 0;
+	}
+
+	// if this read would go into a new block 
+	if ((header->size - ALIGNED_HEADER_SIZE) < len) {
+		return 0;
+	} 
+
+	// validate len
+	if ((ptr + offset + len) > (heap_start + total_heap_size) || len == 0) {
+		return 0;
+	}
+
+	// validate buff
+	if (buf == NULL) {
+		return 0;
+	};
 
 
+	// ----------------
+	// copy data to buf 
+	// ----------------
+	uint8_t *start_pos = ptr + offset; 
+	int bytes_read = 0;
+	uint8_t *destination = (uint8_t *)buf;
 
+	for (uint8_t i = 0; i < len; i++) {
+		destination[i] = *(start_pos + i);
+		bytes_read += 1;
+	};
 
-
+	return bytes_read;
 }
 
 int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
