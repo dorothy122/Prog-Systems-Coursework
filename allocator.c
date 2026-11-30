@@ -189,35 +189,82 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
+	
 	// validate ptr (not null, within the heap, is currently allocated)
 	if (ptr == NULL) {
 		return;
 	}
-
 	ptr = (uint8_t *)ptr;
-	if (ptr < heap_start && ptr > (heap_start + total_heap_size)) {
+	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start || ptr >= (heap_start + total_heap_size)) {
 		return;
 	}
 
 	// get the header at ptr (backtrack headerSize)
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
+	if (!header->allocated || header->size > total_heap_size || header->size == 0) {
+		return;
+	}
 
-	if (!header->allocated) {
+	// --------------------------
+	// fill with repeating values
+	// --------------------------
+	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
+
+	// if end is past the end of the heap, then its corrupted so stop
+	if ((end + ALIGNED_HEADER_SIZE) > (heap_start + total_heap_size)) {
 		return;
 	}
 
 	// change allocated value 
 	header->allocated = 0;
 
-	// fill with repeating values 
-	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
+	// loop through each pos in the block
 	for (uint8_t *pos = ptr; pos < end; pos++) {
 		// determine position in repeating pattern relative to heap start 
 		uint8_t i = (pos - heap_start) % 5;
+		// fill
 		*pos = repeating_pattern[i]; 
 	}
 
 
-	// join adjacent free blocks  (coalescing)
+	// --------------------------------------
+	// join adjacent free blocks (coalescing)
+	// --------------------------------------
+
+	// check if NEXT BLOCK free 
+	struct blockHeader *next_header = (struct blockHeader *)end;
+	if (next_header->allocated == 0) {
+		header->size = header->size + next_header->size;
+	}
+
+	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
+	int found = 0;
+	uint8_t *address = heap_start;
+	while (!found) {
+		struct blockHeader *current_header = (struct blockHeader *)address;
+		// validate current header
+		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE) {
+			// corrupted 
+			return;
+		}
+		
+		// found previous block
+		if ((address + current_header->size) == header_ptr) {
+			found = 1;
+			// if allocated, join blocks
+			if (current_header->allocated == 0) {
+				current_header->size += header->size;
+			};
+
+			break;
+		};
+		address += current_header->size;
+		
+		// stopping condition
+		if ((address + ALIGNED_HEADER_SIZE) >= (heap_start + total_heap_size)) {
+			break;
+		}
+	};
+
 }
