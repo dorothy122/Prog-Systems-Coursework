@@ -237,6 +237,53 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 // Return the number of bytes written, or 0 if the pointer, range or 
 // allocation is invalid or corrupted. 
 
+// ptr = block start (after header)
+// offset = num bytes into the block to start writting 
+// src = where the bytes to write are?
+// len = num bytes to write
+
+	// -------------------
+	// validate paramaters
+	// -------------------
+
+	// validate ptr
+	if (ptr == NULL) {
+		return 0;
+	};
+	ptr = (uint8_t *)ptr;
+	// if outside the heap
+	if (ptr < heap_start || ptr >= (heap_start + total_heap_size)) {
+		return 0;
+	};
+	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start) {
+		return 0;
+	};
+
+	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
+	struct blockHeader *header = (struct blockHeader *)header_ptr;
+	// if corrupted header or no data in this block
+	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE) {
+		return 0;
+	}
+
+	// if this read would go into a new block 
+	if ((header->size - ALIGNED_HEADER_SIZE) < len) {
+		return 0;
+	} 
+
+	// validate len
+	if ((ptr + offset + len) > (heap_start + total_heap_size) || len == 0) {
+		return 0;
+	}
+
+	// validate src 
+	if (src == NULL) { 
+		return 0;
+	}
+	uint8_t *to_write = (uint8_t *)src;
+	if (*to_write == NULL) { // no data to write 
+		return 0;
+	}
 
 }
 
