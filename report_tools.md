@@ -12,3 +12,6 @@ Where a technical source influenced your work, cite it using a named citation ke
 
 ChatGPT: 
 - help me understand what memory alignment means and how to round to make alignment 
+
+
+[uintptr_t]: help understand its uses against uint8_t

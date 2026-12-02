@@ -15,3 +15,4 @@ The dummy definition below is provided only as an example. It will not appear in
 
 ----------------------------------------------------------
 
+[uintptr_t]: https://www.tutorialpedia.org/blog/what-is-the-uintptr-t-data-type/

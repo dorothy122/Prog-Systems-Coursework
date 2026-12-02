@@ -23,4 +23,5 @@ Replace the example citation with citations to sources that you actually use.
 - metadata stored in header (block size + allocation status)
 - block splitting 
 - 40 byte alignment (as required)
-- 
+
+- use uintpre_t when not yet confident a pointer is in the heap, uint8_t when it is.

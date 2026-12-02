@@ -186,11 +186,13 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		return 0;
 	};
 	ptr = (uint8_t *)ptr;
+	uintptr_t int_ptr = (uintptr_t)ptr;
+	uintptr_t int_heap_start = (uintptr_t)ptr;
 	// if outside the heap
-	if (ptr < heap_start || ptr >= (heap_start + total_heap_size)) {
+	if (int_ptr < int_heap_start || int_ptr >= (int_heap_start + total_heap_size)) {
 		return 0;
 	};
-	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start) {
+	if ((int_ptr - ALIGNED_HEADER_SIZE) < int_heap_start) {
 		return 0;
 	};
 
@@ -202,12 +204,12 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	}
 
 	// if this read would go into a new block 
-	if ((header->size - ALIGNED_HEADER_SIZE) < len) {
+	if ((header->size - ALIGNED_HEADER_SIZE - offset) < len) {
 		return 0;
 	} 
 
 	// validate len
-	if ((ptr + offset + len) > (heap_start + total_heap_size) || len == 0) {
+	if ((int_ptr + offset + len) > (int_heap_start + total_heap_size) || len == 0) {
 		return 0;
 	}
 
@@ -250,16 +252,21 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (ptr == NULL) {
 		return 0;
 	};
-	ptr = (uint8_t *)ptr;
+	ptr = (uint8_t *)ptr; // for byte incremenets
+	
+	uintptr_t int_ptr = (uintptr_t)ptr; // for pointer comparisions 
+	uintptr_t int_heap_start = (uintptr_t)heap_start;
+	
 	// if outside the heap
-	// AI TODO: should these 2 pointers be uintptr_t to compare?
-	// AI TODO: how can i check that ptr is the START of the payload?
-	if (ptr < heap_start || ptr >= (heap_start + total_heap_size)) {
+	if (int_ptr < int_heap_start || int_ptr >= (int_heap_start + total_heap_size)) {
 		return 0;
 	};
-	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start) {
+	// if in the header
+	if ((int_ptr - ALIGNED_HEADER_SIZE) < int_heap_start) {
 		return 0;
 	};
+
+	// check ptr is the start of the payload - iterate through the heap?
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
@@ -269,13 +276,12 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	}
 
 	// if this write would go into a new block 
-	// AI TODO: missing offset here
-	if ((header->size - ALIGNED_HEADER_SIZE) < len) {
+	if ((header->size - ALIGNED_HEADER_SIZE - offset) < len) {
 		return 0;
 	} 
 
 	// validate len
-	if ((ptr + offset + len) > (heap_start + total_heap_size) || len == 0) {
+	if ((int_ptr + offset + len) > (int_heap_start + total_heap_size) || len == 0) {
 		return 0;
 	}
 
@@ -283,11 +289,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (src == NULL) { 
 		return 0;
 	}
-	uint8_t *to_write = (uint8_t *)src;
-	// AI TODO: what if someone wants to write NULL? is this definietly invalid?
-	if (*to_write == NULL) { // no data to write 
-		return 0;
-	}
+	const uint8_t *to_write = (uint8_t *)src;
 
 }
 
