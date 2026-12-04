@@ -227,7 +227,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	uint8_t *destination = (uint8_t *)buf;
 
 	for (uint8_t i = 0; i < len; i++) {
-		destination[i] = *(start_pos + i);
+		*(destination + i) = *(start_pos + i);
 		bytes_read += 1;
 	};
 
@@ -266,7 +266,12 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		return 0;
 	};
 
-	// check ptr is the start of the payload - iterate through the heap?
+	// TODO: check ptr is the start of the payload - iterate through the heap?
+
+
+
+
+
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
@@ -289,7 +294,18 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (src == NULL) { 
 		return 0;
 	}
+
+	// -----------
+	// -- write --
+	// -----------
 	const uint8_t *to_write = (uint8_t *)src;
+	uint8_t *pos = ptr + offset;
+
+	for(size_t i = 0; i < len; i++) {
+		*(pos + i) = *(to_write + i);
+	}
+
+	return len;
 
 }
 
