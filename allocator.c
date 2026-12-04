@@ -79,27 +79,37 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 	// unit8_t = data type: unsigned int of eaxctly 8 bits
 	// *heap = declared pointer that stores address of a heap (created in testharness.c)
 
+	// validate parameters
+	if (heap == NULL) { 
+		return 1;
+	}
+
+	if (heap_size == 0 || heap_size < ALIGNED_HEADER_SIZE) {
+		return 1;
+	}
+
 	// remember where the heap start and its size (parameters)
 	heap_start = heap;
 	total_heap_size = heap_size;
 
 	// detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 	for (int i = 0; i < 5; i++) {
+		// incase heap is smaller than 5 bytes 
+		if (i >= heap_size) {
+			break;
+		}
+
 		repeating_pattern[i] = *(heap + i);
-		//printf("%d\n", repeating_pattern[i]);
 	};
 
-	// set up memory-management metadata (how it will keep track of which blocks 
-		// are free, which are allocated, how large each is, where each starts + ends)
-
-	// initialise first block header (empty so one header)
+	// set up memory management metadata - initialise first block header (empty so one header)
 	struct blockHeader *start_header = (struct blockHeader *)heap;
 	start_header->size = heap_size;
 	start_header->allocated = 0;
 
 	return 0;
 
-	// return non zero on failure
+
 
 }
 
