@@ -12,6 +12,7 @@ const size_t ALIGNEMENT_REQU = 40;
 struct blockHeader {
 	size_t size;
 	int allocated; // 1 = allocated, 0 = not 
+	size_t requested_size;
 };
 
 
@@ -118,6 +119,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 	struct blockHeader *start_header = (struct blockHeader *)heap_start;
 	start_header->size = total_heap_size;
 	start_header->allocated = 0;
+	start_header->requested_size = 0;
 
 	return 0;
 
@@ -171,6 +173,7 @@ void* mm_malloc(size_t size) {
 				// set block header info
 				header->allocated = 1;
 				header->size = ALIGNED_HEADER_SIZE + alignedSize;
+				header->requested_size = size;
 
 				// update available memory in metatdata
 				metadata->available_memory -= alignedSize;
@@ -186,6 +189,7 @@ void* mm_malloc(size_t size) {
 					struct blockHeader *new_header = (struct blockHeader *)new_block;
 					new_header->size = new_size;
 					new_header->allocated = 0;
+					new_header->requested_size = 0;
 					// update metadata 
 					metadata->available_memory -= ALIGNED_HEADER_SIZE;
 				}
@@ -270,13 +274,18 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		return 0;
 	}
 
+	// check requested_size not corrupted
+	if (header->requested_size > header->size - ALIGNED_HEADER_SIZE || header->requested_size == 0) {
+		return 0;
+	}
+
 	// check offset isnt larger than payload size
-	if (offset > (header->size - ALIGNED_HEADER_SIZE)) {
+	if (offset > header->requested_size) {
 		return 0;
 	}
 
 	// if this read would go into a new block 
-	if ((header->size - ALIGNED_HEADER_SIZE - offset) < len) {
+	if ((header->requested_size - offset) < len) {
 		return 0;
 	} 
 
@@ -374,15 +383,22 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		return 0;
 	}
 
+	// check requested_size not corrupted
+	if (header->requested_size > header->size - ALIGNED_HEADER_SIZE || header->requested_size == 0) {
+		return 0;
+	}
+	
+
 	// check offset isnt larger than payload size
-	if (offset > (header->size - ALIGNED_HEADER_SIZE)) {
+	if (offset > header->requested_size) {
 		return 0;
 	}
 
-	// if this write would go into a new block 
-	if ((header->size - ALIGNED_HEADER_SIZE - offset) < len) {
+	// if this read would go into a new block 
+	if ((header->requested_size - offset) < len) {
 		return 0;
 	} 
+
 
 	// validate len
 	if (len == 0) {
@@ -423,7 +439,9 @@ void mm_free(void *ptr) {
 	// get the header at ptr (backtrack headerSize)
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
-	if (!header->allocated || header->size > total_heap_size || header->size == 0) {
+
+	// check for corruption
+	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
 		return;
 	}
 
@@ -450,8 +468,10 @@ void mm_free(void *ptr) {
 
 
 
-	// change allocated value 
+	// change header values 
 	header->allocated = 0;
+	header->requested_size = 0;
+
 	// update available memory
 	metadata->available_memory += (header->size - ALIGNED_HEADER_SIZE);
 
@@ -508,7 +528,7 @@ void mm_free(void *ptr) {
 	};
 
 
-	
+
 	// -----------------------------------------------
 	// TODO: fill repeating pattern into removed headers from coalescing
 
