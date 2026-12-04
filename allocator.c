@@ -187,19 +187,53 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	};
 	ptr = (uint8_t *)ptr;
 	uintptr_t int_ptr = (uintptr_t)ptr;
-	uintptr_t int_heap_start = (uintptr_t)ptr;
+	uintptr_t int_heap_start = (uintptr_t)heap_start;
+
 	// if outside the heap
 	if (int_ptr < int_heap_start || int_ptr >= (int_heap_start + total_heap_size)) {
 		return 0;
 	};
+	
+	if (int_ptr < ALIGNED_HEADER_SIZE) {
+		return 0;
+	}
+
 	if ((int_ptr - ALIGNED_HEADER_SIZE) < int_heap_start) {
 		return 0;
 	};
 
+	// check ptr is the start of the payload
+	int done = 0;
+	uint8_t *a = heap_start;
+
+	// iterate through heap blocks 
+	while (!done) {
+		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
+			break ;
+		}
+
+		struct blockHeader *current_header = (struct blockHeader *)a;
+		// check block size not corrupted 
+		if (current_header->size == 0 || current_header->size == NULL) {
+			return 0;
+		}
+		a += current_header->size;
+
+		// check if end of heap reached (so not start of payload)
+		if (a >= heap_start + total_heap_size) {
+			return 0;
+		}
+	}
+
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 	// if corrupted header or no data in this block
-	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE) {
+	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+		return 0;
+	}
+
+	// check offset isnt larger than payload size
+	if (offset > (header->size - ALIGNED_HEADER_SIZE)) {
 		return 0;
 	}
 
@@ -209,7 +243,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	} 
 
 	// validate len
-	if ((int_ptr + offset + len) > (int_heap_start + total_heap_size) || len == 0) {
+	if (len == 0) {
 		return 0;
 	}
 
@@ -261,22 +295,49 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (int_ptr < int_heap_start || int_ptr >= (int_heap_start + total_heap_size)) {
 		return 0;
 	};
+
+	if (int_ptr < ALIGNED_HEADER_SIZE) {
+		return 0;
+	}
+
 	// if in the header
 	if ((int_ptr - ALIGNED_HEADER_SIZE) < int_heap_start) {
 		return 0;
 	};
 
-	// TODO: check ptr is the start of the payload - iterate through the heap?
+	// check ptr is the start of the payload
+	int done = 0;
+	uint8_t *a = heap_start;
 
+	// iterate through heap blocks 
+	while (!done) {
+		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
+			break ;
+		}
 
+		struct blockHeader *current_header = (struct blockHeader *)a;
+		// check block size not corrupted 
+		if (current_header->size == 0 || current_header->size == NULL) {
+			return 0;
+		}
+		a += current_header->size;
 
-
+		// check if end of heap reached (so not start of payload)
+		if (a >= heap_start + total_heap_size) {
+			return 0;
+		}
+	}
 
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 	// if corrupted header or no data in this block
-	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE) {
+	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+		return 0;
+	}
+
+	// check offset isnt larger than payload size
+	if (offset > (header->size - ALIGNED_HEADER_SIZE)) {
 		return 0;
 	}
 
@@ -286,7 +347,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	} 
 
 	// validate len
-	if ((int_ptr + offset + len) > (int_heap_start + total_heap_size) || len == 0) {
+	if (len == 0) {
 		return 0;
 	}
 
