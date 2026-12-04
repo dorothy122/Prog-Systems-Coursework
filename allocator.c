@@ -13,6 +13,7 @@ struct blockHeader {
 	size_t size;
 	int allocated; // 1 = allocated, 0 = not 
 	size_t requested_size;
+	int damaged;
 };
 
 
@@ -25,6 +26,10 @@ struct heapHeader {
 // global determine aligned header size (ensure data store is aligned)
 const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 const size_t ALIGNED_METADATA_SIZE = ((sizeof(struct heapHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
+
+
+
+
 
 int main() {
 
@@ -120,6 +125,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 	start_header->size = total_heap_size;
 	start_header->allocated = 0;
 	start_header->requested_size = 0;
+	start_header->damaged = 0;
 
 	return 0;
 
@@ -161,8 +167,15 @@ void* mm_malloc(size_t size) {
 
 		// get current block header
 		struct blockHeader *header = (struct blockHeader *)pos;
+
+		// ---------------------------------
+		// TODO: check if block is corrupted 
+
+
+		// ----------------------------------
+
 		// check if free
-		if (header->allocated == 0) { 
+		if (header->allocated == 0 && header->damaged == 0) { 
 			// determine space available in that block
 			size_t available_space = (header->size) - ALIGNED_HEADER_SIZE; 
 			// check if big enough space
@@ -190,6 +203,7 @@ void* mm_malloc(size_t size) {
 					new_header->size = new_size;
 					new_header->allocated = 0;
 					new_header->requested_size = 0;
+					new_header->damaged = 0;
 					// update metadata 
 					metadata->available_memory -= ALIGNED_HEADER_SIZE;
 				}
@@ -257,7 +271,8 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		struct blockHeader *current_header = (struct blockHeader *)a;
 		// check block size not corrupted 
 		if (current_header->size == 0 || current_header->size == NULL) {
-			return 0;
+			current_header->damaged = 1;
+			return 0; // TODO: do we return? can still read even if a block we arent using is corrupted
 		}
 		a += current_header->size;
 
@@ -269,13 +284,26 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
+	
+	// if already know its corrupted
+	if (header->damaged != 0) {
+		return 0;
+	}
+	
 	// if corrupted header or no data in this block
-	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+	if (header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+		header->damaged = 1;
+		return 0;
+	}
+
+	// if empty
+	if (!header->allocated) {
 		return 0;
 	}
 
 	// check requested_size not corrupted
 	if (header->requested_size > header->size - ALIGNED_HEADER_SIZE || header->requested_size == 0) {
+		header->damaged = 1;
 		return 0;
 	}
 
@@ -298,6 +326,13 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	if (buf == NULL) {
 		return 0;
 	};
+
+	// -------------------------------------------
+	// TODO: check if buf is in the heap (overlap)
+
+
+
+	// -------------------------------------------
 
 
 	// ----------------
@@ -365,7 +400,8 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		struct blockHeader *current_header = (struct blockHeader *)a;
 		// check block size not corrupted 
 		if (current_header->size == 0 || current_header->size == NULL) {
-			return 0;
+			current_header->damaged = 1;
+			return 0; // TODO: dont return as can still write is unused block is corrupted
 		}
 		a += current_header->size;
 
@@ -378,16 +414,27 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
-	// if corrupted header or no data in this block
-	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+
+	// if already know its corrupted
+	if (header->damaged != 0) {
+		return 0;
+	}
+
+	// if corrupted header 
+	if (header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header_ptr + header->size > heap_start + total_heap_size) {
+		header->damaged = 1;
+		return 0;
+	}
+	// if empty
+	if (!header->allocated) {
 		return 0;
 	}
 
 	// check requested_size not corrupted
 	if (header->requested_size > header->size - ALIGNED_HEADER_SIZE || header->requested_size == 0) {
+		header->damaged = 1;
 		return 0;
 	}
-	
 
 	// check offset isnt larger than payload size
 	if (offset > header->requested_size) {
@@ -409,6 +456,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (src == NULL) { 
 		return 0;
 	}
+
+	// -------------------------------------------
+	// TODO: check if src is in the heap (overlap)
+
+
+	// -------------------------------------------
+
 
 	// -----------
 	// -- write --
@@ -441,7 +495,16 @@ void mm_free(void *ptr) {
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 
 	// check for corruption
-	if (!header->allocated || header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
+	if (header->damaged != 0) {
+		return;
+	}
+
+	if (header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
+		header->damaged = 1;
+		return;
+	}
+
+	if (!header->allocated) {
 		return;
 	}
 
@@ -452,7 +515,8 @@ void mm_free(void *ptr) {
 	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
 
 	// if end is past the end of the heap, then its corrupted so stop
-	if ((end + ALIGNED_HEADER_SIZE) > (heap_start + total_heap_size)) {
+	if ((end) > (heap_start + total_heap_size)) {
+		header->damaged = 1;
 		return;
 	}
 
@@ -490,7 +554,15 @@ void mm_free(void *ptr) {
 
 	// check if NEXT BLOCK free 
 	struct blockHeader *next_header = (struct blockHeader *)end;
-	if (next_header->allocated == 0) {
+
+	// --------------------------------------
+	// TODO: check if next block is corrupted
+	// if is corrupted, set damaged to 1, dont return 
+
+
+	// --------------------------------------
+
+	if (next_header->allocated == 0 && next_header->damaged == 0) {
 		header->size = header->size + next_header->size;
 		// update metadata
 		metadata->available_memory += ALIGNED_HEADER_SIZE;
@@ -501,17 +573,18 @@ void mm_free(void *ptr) {
 	uint8_t *address = heap_start;
 	while (!found) {
 		struct blockHeader *current_header = (struct blockHeader *)address;
-		// validate current header
+		// validate previous header
+
 		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE) {
 			// corrupted 
-			return;
+			current_header->damaged = 1;
 		}
 		
 		// found previous block
 		if ((address + current_header->size) == header_ptr) {
 			found = 1;
 			// if allocated, join blocks
-			if (current_header->allocated == 0) {
+			if (current_header->allocated == 0 && current_header->damaged == 0) {
 				current_header->size += header->size;
 				// update metadata
 				metadata->available_memory += ALIGNED_HEADER_SIZE;
