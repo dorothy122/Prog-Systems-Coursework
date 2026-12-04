@@ -168,13 +168,22 @@ void* mm_malloc(size_t size) {
 		// get current block header
 		struct blockHeader *header = (struct blockHeader *)pos;
 
-		// ---------------------------------
-		// TODO: check if block is corrupted 
+		// check if block is corrupted 
+		if (header->damaged == 0) {
+			if (header->size <= ALIGNED_HEADER_SIZE) {
+				header->damaged = 1;
+			}
+			// if corrupted header or no data in this block
+			else if (header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || pos + header->size > heap_start + total_heap_size) {
+				header->damaged = 1;
+			}
+			// check requested_size not corrupted
+			else if (header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
+				header->damaged = 1;
+			}
+		}
 
-
-		// ----------------------------------
-
-		// check if free
+		// check if free and not corrupted 
 		if (header->allocated == 0 && header->damaged == 0) { 
 			// determine space available in that block
 			size_t available_space = (header->size) - ALIGNED_HEADER_SIZE; 
@@ -574,7 +583,6 @@ void mm_free(void *ptr) {
 	while (!found) {
 		struct blockHeader *current_header = (struct blockHeader *)address;
 		// validate previous header
-
 		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE) {
 			// corrupted 
 			current_header->damaged = 1;
