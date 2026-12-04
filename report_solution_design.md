@@ -27,3 +27,5 @@ Replace the example citation with citations to sources that you actually use.
 - use uintpre_t when not yet confident a pointer is in the heap, uint8_t when it is.
 
 - validate the ptr is the start of a payload by iterating through the heap (in mm_read and mm_write). This is possibly time consuming for large heaps but is the similest strategy and therefore easier to implement.
+
+- use of heapHeader to store metadata inside the heap

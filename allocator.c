@@ -6,7 +6,6 @@
 // globals 
 uint8_t *heap_start;
 size_t total_heap_size;
-unsigned char repeating_pattern[] = {0,0,0,0,0}; // global so that mm_free() can access it 
 const size_t ALIGNEMENT_REQU = 40;
 
 // store a blockHeader in first position of each block of memory in the heap 
@@ -15,9 +14,16 @@ struct blockHeader {
 	int allocated; // 1 = allocated, 0 = not 
 };
 
+
+// metadata stuct at start of heap
+struct heapHeader {
+	unsigned char repeating_pattern[5];
+	size_t available_memory;
+};
+
 // global determine aligned header size (ensure data store is aligned)
 const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
-
+const size_t ALIGNED_METADATA_SIZE = ((sizeof(struct heapHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 
 int main() {
 
@@ -84,27 +90,33 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 		return 1;
 	}
 
-	if (heap_size == 0 || heap_size < ALIGNED_HEADER_SIZE) {
+	if (heap_size == 0 || heap_size < (ALIGNED_HEADER_SIZE + ALIGNED_METADATA_SIZE)) {
 		return 1;
 	}
 
+	// create metadata header
+	struct heapHeader *metadata_header = (struct heapHeader *)heap;
+
 	// remember where the heap start and its size (parameters)
-	heap_start = heap;
-	total_heap_size = heap_size;
+	heap_start = heap + ALIGNED_METADATA_SIZE;
+	total_heap_size = heap_size - ALIGNED_METADATA_SIZE;
 
 	// detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 	for (int i = 0; i < 5; i++) {
 		// incase heap is smaller than 5 bytes 
-		if (i >= heap_size) {
+		if (i >= total_heap_size) {
 			break;
 		}
 
-		repeating_pattern[i] = *(heap + i);
+		metadata_header->repeating_pattern[i] = *(heap + i);
 	};
 
-	// set up memory management metadata - initialise first block header (empty so one header)
-	struct blockHeader *start_header = (struct blockHeader *)heap;
-	start_header->size = heap_size;
+	metadata_header->available_memory = total_heap_size - ALIGNED_HEADER_SIZE;
+
+	
+	// initialise first block header (empty so one header)
+	struct blockHeader *start_header = (struct blockHeader *)heap_start;
+	start_header->size = total_heap_size;
 	start_header->allocated = 0;
 
 	return 0;
@@ -124,6 +136,12 @@ void* mm_malloc(size_t size) {
 
 	// align size
 	size_t alignedSize = ((size + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
+
+	// check if enough space left
+	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
+	if (metadata->available_memory < alignedSize) {
+		return NULL;
+	}
 
 	// ------------------
 	// loop to find space
@@ -154,6 +172,9 @@ void* mm_malloc(size_t size) {
 				header->allocated = 1;
 				header->size = ALIGNED_HEADER_SIZE + alignedSize;
 
+				// update available memory in metatdata
+				metadata->available_memory -= alignedSize;
+
 				// create new header for the new block of free space
 				uint8_t *new_block;
 				size_t new_size = available_space - alignedSize;
@@ -165,8 +186,15 @@ void* mm_malloc(size_t size) {
 					struct blockHeader *new_header = (struct blockHeader *)new_block;
 					new_header->size = new_size;
 					new_header->allocated = 0;
-				};
-
+					// update metadata 
+					metadata->available_memory -= ALIGNED_HEADER_SIZE;
+				}
+				else {
+					metadata->available_memory -= new_size;
+					header->size += new_size;
+				}
+	
+				
 				// return the address IMMEDIETLY after the header
 				return assignedPos; 
 			};
@@ -403,21 +431,36 @@ void mm_free(void *ptr) {
 	// fill with repeating values
 	// --------------------------
 	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
+	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
 
 	// if end is past the end of the heap, then its corrupted so stop
 	if ((end + ALIGNED_HEADER_SIZE) > (heap_start + total_heap_size)) {
 		return;
 	}
 
+
+
+	// --------------------------------------------
+	// TODO: check if metatdata heap is corrupted 
+
+
+
+	// -------------------------------------------
+
+
+
+
 	// change allocated value 
 	header->allocated = 0;
+	// update available memory
+	metadata->available_memory += (header->size - ALIGNED_HEADER_SIZE);
 
 	// loop through each pos in the block
 	for (uint8_t *pos = ptr; pos < end; pos++) {
 		// determine position in repeating pattern relative to heap start 
 		uint8_t i = (pos - heap_start) % 5;
 		// fill
-		*pos = repeating_pattern[i]; 
+		*pos = metadata->repeating_pattern[i]; 
 	}
 
 
@@ -429,6 +472,8 @@ void mm_free(void *ptr) {
 	struct blockHeader *next_header = (struct blockHeader *)end;
 	if (next_header->allocated == 0) {
 		header->size = header->size + next_header->size;
+		// update metadata
+		metadata->available_memory += ALIGNED_HEADER_SIZE;
 	}
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
@@ -448,6 +493,8 @@ void mm_free(void *ptr) {
 			// if allocated, join blocks
 			if (current_header->allocated == 0) {
 				current_header->size += header->size;
+				// update metadata
+				metadata->available_memory += ALIGNED_HEADER_SIZE;
 			};
 
 			break;
@@ -459,5 +506,14 @@ void mm_free(void *ptr) {
 			break;
 		}
 	};
+
+
+	
+	// -----------------------------------------------
+	// TODO: fill repeating pattern into removed headers from coalescing
+
+
+
+	// -----------------------------------------------
 
 }
