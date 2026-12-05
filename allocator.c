@@ -182,11 +182,14 @@ void* mm_malloc(size_t size) {
 				header->damaged = 1;
 			}
 			// if corrupted header or no data in this block
-			else if (header->size > total_heap_size || header->size == 0 || header->size < ALIGNED_HEADER_SIZE || pos + header->size > heap_start + total_heap_size) {
+			else if (header->size > total_heap_size || header->size == 0 || pos + header->size > heap_start + total_heap_size) {
 				header->damaged = 1;
 			}
 			// check requested_size not corrupted
 			else if (header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
+				header->damaged = 1;
+			}
+			else if (header->allocated == 0 && header->requested_size != 0) {
 				header->damaged = 1;
 			}
 		}
@@ -278,7 +281,6 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	// check ptr is the start of the payload
 	int done = 0;
 	uint8_t *a = heap_start;
-
 	// iterate through heap blocks 
 	while (!done) {
 		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
@@ -287,7 +289,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 
 		struct blockHeader *current_header = (struct blockHeader *)a;
 		// check block size not corrupted 
-		if (current_header->size == 0 || current_header->size == NULL) {
+		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 			return 0; // TODO: do we return? can still read even if a block we arent using is corrupted
 		}
@@ -415,7 +417,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 		struct blockHeader *current_header = (struct blockHeader *)a;
 		// check block size not corrupted 
-		if (current_header->size == 0 || current_header->size == NULL) {
+		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 			return 0; // TODO: dont return as can still write is unused block is corrupted
 		}
@@ -461,7 +463,6 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if ((header->requested_size - offset) < len) {
 		return 0;
 	} 
-
 
 	// validate len
 	if (len == 0) {
@@ -533,7 +534,7 @@ void mm_free(void *ptr) {
 	if ((end) > (heap_start + total_heap_size)) {
 		header->damaged = 1;
 		return;
-	}
+	} 
 
 
 
@@ -566,21 +567,36 @@ void mm_free(void *ptr) {
 	// --------------------------------------
 	// join adjacent free blocks (coalescing)
 	// --------------------------------------
-
-	// check if NEXT BLOCK free 
-	struct blockHeader *next_header = (struct blockHeader *)end;
-
-	// --------------------------------------
-	// TODO: check if next block is corrupted
-	// if is corrupted, set damaged to 1, dont return 
+	
+	// check if next block in the heap
+	if ((end + ALIGNED_HEADER_SIZE) < (heap_start + total_heap_size)) {
+		// check if NEXT BLOCK free 
+		struct blockHeader *next_header = (struct blockHeader *)end;
 
 
-	// --------------------------------------
+		// check if next block is corrupted
+		if (next_header->size > total_heap_size || next_header->size < ALIGNED_HEADER_SIZE || (end + next_header->size) > (heap_start + total_heap_size) || (next_header->allocated != 0 && next_header->allocated != 1) || header->size == 0) {
+			// corrupted 
+			next_header->damaged = 1;
+		}
+		if (next_header->allocated == 1){
+			if (next_header->requested_size == 0 || next_header->requested_size > next_header->size - ALIGNED_HEADER_SIZE) {
+				next_header->damaged = 1;
+			}
+		}
+		if (next_header->allocated == 0) {
+			if (next_header->requested_size != 0) {
+				next_header->damaged = 1;
+			}
+		}
 
-	if (next_header->allocated == 0 && next_header->damaged == 0) {
-		header->size = header->size + next_header->size;
-		// update metadata
-		metadata->available_memory += ALIGNED_HEADER_SIZE;
+
+		if (next_header->allocated == 0 && next_header->damaged == 0) {
+			header->size = header->size + next_header->size;
+			// update metadata
+			metadata->available_memory += ALIGNED_HEADER_SIZE;
+		}
+
 	}
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
