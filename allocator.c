@@ -147,6 +147,14 @@ void* mm_malloc(size_t size) {
 
 	// check if enough space left
 	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
+
+	// ------------------------------------------
+	// TODO: check if metatdata block is corrupted 
+	
+
+
+	// ------------------------------------------
+
 	if (metadata->available_memory < alignedSize) {
 		return NULL;
 	}
@@ -336,12 +344,11 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		return 0;
 	};
 
-	// -------------------------------------------
-	// TODO: check if buf is in the heap (overlap)
+	// check if buf is in the heap (overlap)
+	if (buf < (heap_start + total_heap_size) && (buf + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
+		return 0;
+	}
 
-
-
-	// -------------------------------------------
 
 
 	// ----------------
@@ -466,11 +473,10 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		return 0;
 	}
 
-	// -------------------------------------------
-	// TODO: check if src is in the heap (overlap)
-
-
-	// -------------------------------------------
+	// check if src is in the heap (overlap)
+	if (src < (heap_start + total_heap_size) && (src + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
+		return 0;
+	}
 
 
 	// -----------
@@ -532,7 +538,7 @@ void mm_free(void *ptr) {
 
 
 	// --------------------------------------------
-	// TODO: check if metatdata heap is corrupted 
+	// TODO: check if metatdata block is corrupted 
 
 
 
