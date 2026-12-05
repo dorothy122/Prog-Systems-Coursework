@@ -14,6 +14,8 @@ struct blockHeader {
 	int allocated; // 1 = allocated, 0 = not 
 	size_t requested_size;
 	int damaged;
+	uint32_t header_checksum;
+	uint32_t payload_checksum;
 };
 
 
@@ -21,6 +23,7 @@ struct blockHeader {
 struct heapHeader {
 	unsigned char repeating_pattern[5];
 	size_t available_memory;
+	uint32_t metadata_checksum;
 };
 
 // global determine aligned header size (ensure data store is aligned)
@@ -127,6 +130,13 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 	start_header->requested_size = 0;
 	start_header->damaged = 0;
 
+
+	// initialise checksums
+	start_header->payload_checksum = 0;
+	start_header->header_checksum = calculate_header_checksum(heap_start);
+	metadata_header->metadata_checksum = calculate_metadata_checksum(heap);
+
+
 	return 0;
 
 
@@ -153,6 +163,16 @@ void* mm_malloc(size_t size) {
 	
 
 
+
+	// check check sum
+	if (metadata->metadata_checksum != calculate_metadata_checksum(heap_start - ALIGNED_METADATA_SIZE)) {
+		// -------------------------
+		// metadata damged so.. TODO
+
+
+		return NULL; // ????
+		// -------------------------
+	}
 	// ------------------------------------------
 
 	if (metadata->available_memory < alignedSize) {
@@ -176,6 +196,13 @@ void* mm_malloc(size_t size) {
 		// get current block header
 		struct blockHeader *header = (struct blockHeader *)pos;
 
+		// --------------------------------
+		// TODO: calculate + check header checksum
+		if (header->header_checksum != calculate_header_checksum(pos)) {
+			header->damaged = 1;
+		}
+		// --------------------------------
+
 		// check if block is corrupted 
 		if (header->damaged == 0) {
 			if (header->size <= ALIGNED_HEADER_SIZE) {
@@ -193,6 +220,14 @@ void* mm_malloc(size_t size) {
 				header->damaged = 1;
 			}
 		}
+
+		// --------------------------------
+		// TODO: calculate + check payload checksum
+		if (header->payload_checksum != calculate_checksum(pos + ALIGNED_HEADER_SIZE, header->size - ALIGNED_HEADER_SIZE)) {
+			header->damaged = 1;
+		}
+
+		// --------------------------------
 
 		// check if free and not corrupted 
 		if (header->allocated == 0 && header->damaged == 0) { 
@@ -220,10 +255,19 @@ void* mm_malloc(size_t size) {
 					new_block = pos + ALIGNED_HEADER_SIZE + alignedSize;
 					// make new header
 					struct blockHeader *new_header = (struct blockHeader *)new_block;
+					
+					// ---------------------------------------------------
+					// TODO: initialise new blocks header + payload checksum
+					new_header->payload_checksum = 0;
+					new_header->header_checksum = calculate_header_checksum(new_block);
+					// ---------------------------------------------------
+					
 					new_header->size = new_size;
 					new_header->allocated = 0;
 					new_header->requested_size = 0;
 					new_header->damaged = 0;
+				
+
 					// update metadata 
 					metadata->available_memory -= ALIGNED_HEADER_SIZE;
 				}
@@ -231,6 +275,16 @@ void* mm_malloc(size_t size) {
 					metadata->available_memory -= new_size;
 					header->size += new_size;
 				}
+
+				// ---------------------------------
+				// TODO: recalculate header checksum
+				header->header_checksum = calculate_header_checksum(pos);
+				// ----------------------------------
+
+				// --------------------------------
+				// TODO: recalculate metadata header checksum
+				metadata->metadata_checksum = calculate_metadata_checksum(heap_start - ALIGNED_METADATA_SIZE);
+				// --------------------------------
 	
 				
 				// return the address IMMEDIETLY after the header
@@ -288,11 +342,19 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		}
 
 		struct blockHeader *current_header = (struct blockHeader *)a;
+		
+		// ---------------------------------
+		// TODO: calculate + check header checksum
+		if (current_header->header_checksum != calculate_header_checksum(a)) {
+			current_header->damaged = 1;
+		}
+		// ----------------------------------
+		
 		// check block size not corrupted 
 		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
-			return 0; // TODO: do we return? can still read even if a block we arent using is corrupted
 		}
+
 		a += current_header->size;
 
 		// check if end of heap reached (so not start of payload)
@@ -304,6 +366,13 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 	
+	// ---------------------------------
+	// TODO: calculate + check header checksum
+	if (header->header_checksum != calculate_header_checksum(header_ptr)) {
+		header->damaged = 1;
+	}
+	// ----------------------------------
+
 	// if already know its corrupted
 	if (header->damaged != 0) {
 		return 0;
@@ -350,6 +419,14 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	if (buf < (heap_start + total_heap_size) && (buf + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
 		return 0;
 	}
+
+	// ---------------------------------
+	// TODO: calculate + check payload (of the block being read) checksum
+	if (header->payload_checksum != calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE)) {
+		header->damaged = 1;
+		return 0;
+	}
+	// ----------------------------------
 
 
 
@@ -416,11 +493,19 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		}
 
 		struct blockHeader *current_header = (struct blockHeader *)a;
+		
+		// ---------------------------------
+		// TODO: calculate + check header checksum
+		if (current_header->header_checksum != calculate_header_checksum(a)) {
+			current_header->damaged = 1;
+		}
+		// ----------------------------------
+		
 		// check block size not corrupted 
 		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
-			return 0; // TODO: dont return as can still write is unused block is corrupted
 		}
+
 		a += current_header->size;
 
 		// check if end of heap reached (so not start of payload)
@@ -432,6 +517,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
+
+	// ---------------------------------
+	// TODO: calculate + check header checksum
+	if (header->header_checksum != calculate_header_checksum(header_ptr)) {
+		header->damaged = 1;
+	}
+	// ----------------------------------
 
 	// if already know its corrupted
 	if (header->damaged != 0) {
@@ -479,6 +571,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		return 0;
 	}
 
+	// ---------------------------------
+	// TODO: calculate + check payload checksum (block we r writting to)
+	if (header->payload_checksum != calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE)) {
+		header->damaged = 1;
+	}
+	// ----------------------------------
+
 
 	// -----------
 	// -- write --
@@ -489,6 +588,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	for(size_t i = 0; i < len; i++) {
 		*(pos + i) = *(to_write + i);
 	}
+
+	// ---------------------------------
+	// TODO: recalculate payload THEN header checksum
+	header->payload_checksum = calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE) ;
+	header->header_checksum = calculate_header_checksum(ptr - ALIGNED_HEADER_SIZE);
+
+	// ----------------------------------
 
 	return len;
 
@@ -506,9 +612,22 @@ void mm_free(void *ptr) {
 		return;
 	}
 
+	/// ------------------------------------
+	// TODO: check ptr is start of a payload
+
+	// --------------------------------------
+
 	// get the header at ptr (backtrack headerSize)
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
+
+	// ---------------------------------
+	// TODO: calculate + check header checksum
+	if (header->header_checksum != calculate_header_checksum(header_ptr)) {
+		header->damaged = 1;
+		return;
+	}
+	// ---------------------------------
 
 	// check for corruption
 	if (header->damaged != 0) {
@@ -524,6 +643,7 @@ void mm_free(void *ptr) {
 		return;
 	}
 
+
 	// --------------------------
 	// fill with repeating values
 	// --------------------------
@@ -534,17 +654,27 @@ void mm_free(void *ptr) {
 	if ((end) > (heap_start + total_heap_size)) {
 		header->damaged = 1;
 		return;
-	} 
+	}
 
-
+	// ---------------------------------
+	// TODO: calculate + check payload checksum
+	if (header->payload_checksum != calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE)) {
+		header->damaged = 1;
+		return;
+	}
+	// ----------------------------------
 
 	// --------------------------------------------
 	// TODO: check if metatdata block is corrupted 
 
 
 
-	// -------------------------------------------
+	// check checksum
+	if (metadata->metadata_checksum != calculate_metadata_checksum(heap_start - ALIGNED_METADATA_SIZE)) {
+		return; // TODO: idk what to do about corrupted metadata?
+	}
 
+	// -------------------------------------------
 
 
 
@@ -563,6 +693,12 @@ void mm_free(void *ptr) {
 		*pos = metadata->repeating_pattern[i]; 
 	}
 
+	// ---------------------------------
+	// TODO: recalculate block header + payload checksum
+	header->payload_checksum = calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE);
+	header->header_checksum = calculate_header_checksum(header_ptr);
+	// ----------------------------------
+
 
 	// --------------------------------------
 	// join adjacent free blocks (coalescing)
@@ -573,6 +709,12 @@ void mm_free(void *ptr) {
 		// check if NEXT BLOCK free 
 		struct blockHeader *next_header = (struct blockHeader *)end;
 
+		// ---------------------------------
+		// TODO: calculate + check header  checksum
+		if (next_header->header_checksum != calculate_header_checksum(end)) {
+			next_header->damaged = 1;
+		}
+		// ----------------------------------
 
 		// check if next block is corrupted
 		if (next_header->size > total_heap_size || next_header->size < ALIGNED_HEADER_SIZE || (end + next_header->size) > (heap_start + total_heap_size) || (next_header->allocated != 0 && next_header->allocated != 1) || header->size == 0) {
@@ -590,6 +732,13 @@ void mm_free(void *ptr) {
 			}
 		}
 
+		// ---------------------------------
+		// TODO: calculate + check payload checksum
+		if (next_header->payload_checksum != calculate_checksum(end + ALIGNED_HEADER_SIZE, next_header->size - ALIGNED_HEADER_SIZE)) {
+			next_header->damaged = 1;
+		}
+		// ----------------------------------
+
 
 		if (next_header->allocated == 0 && next_header->damaged == 0) {
 			header->size = header->size + next_header->size;
@@ -602,8 +751,14 @@ void mm_free(void *ptr) {
 				uint8_t i = (pos - heap_start) % 5;
 				// fill
 				*pos = metadata->repeating_pattern[i]; 
-		}
+			}
 
+			// ---------------------------------
+			// TODO: recalculate header + payload checksum
+			header->payload_checksum = calculate_checksum(ptr, header->size - ALIGNED_HEADER_SIZE);
+			header->header_checksum = calculate_header_checksum(header_ptr);
+			// ----------------------------------
+		}
 	}
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
@@ -611,6 +766,14 @@ void mm_free(void *ptr) {
 	uint8_t *address = heap_start;
 	while (!found) {
 		struct blockHeader *current_header = (struct blockHeader *)address;
+		
+		// ---------------------------------
+		// TODO: calculate + check header checksum
+		if (current_header->header_checksum != calculate_header_checksum(address)) {
+			current_header->damaged = 1;
+		}
+		// ----------------------------------
+		
 		// validate previous header
 		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE || (current_header->size + address) > (heap_start + total_heap_size)) {
 			// corrupted 
@@ -625,6 +788,13 @@ void mm_free(void *ptr) {
 		if (current_header->allocated == 0 && current_header->requested_size != 0) {
 			current_header->damaged = 1;
 		}
+
+		// ---------------------------------
+		// TODO: calculate + check payload  checksum
+		if (current_header->payload_checksum != calculate_checksum(address + ALIGNED_HEADER_SIZE, current_header->size - ALIGNED_HEADER_SIZE)) {
+			current_header->damaged = 1;
+		}
+		// ----------------------------------
 		
 		// found previous block
 		if ((address + current_header->size) == header_ptr) {
@@ -641,18 +811,50 @@ void mm_free(void *ptr) {
 					uint8_t i = (pos - heap_start) % 5;
 					// fill
 					*pos = metadata->repeating_pattern[i]; 
-	}
 
-			};
+				};
+
+				// ---------------------------------
+				// TODO: recalculate header + payload checksum
+				current_header->payload_checksum = calculate_checksum(address + ALIGNED_HEADER_SIZE, current_header->size - ALIGNED_HEADER_SIZE);
+				current_header->header_checksum = calculate_header_checksum(address);
+				// ----------------------------------
+			}
 
 			break;
 		};
+
 		address += current_header->size;
 		
 		// stopping condition
 		if ((address + ALIGNED_HEADER_SIZE) >= (heap_start + total_heap_size)) {
 			break;
 		}
-	};
+	}
 
+	// ---------------------------------
+	// TODO: recalculate metdata checksum
+	metadata->metadata_checksum = calculate_metadata_checksum(heap_start - ALIGNED_METADATA_SIZE);
+
+	// ----------------------------------
+}
+
+
+// really simple checksum 
+uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
+	uint32_t checksum = 0;
+
+	for(size_t i = 0; i < len; i++) {
+		checksum += ptr[i];
+	};
+	return checksum;
+
+};
+
+uint32_t calculate_header_checksum(struct blockHeader *header) {
+	// dont include header_checksum
+}
+
+uint32_t calculate_metadata_checksum(struct heapHeader *metadata) {
+	// dont include metadata_checksum
 }
