@@ -595,6 +595,13 @@ void mm_free(void *ptr) {
 			header->size = header->size + next_header->size;
 			// update metadata
 			metadata->available_memory += ALIGNED_HEADER_SIZE;
+
+			// fill header with repeating pattern 
+			for (uint8_t *pos = end; pos < (end + ALIGNED_HEADER_SIZE); pos++) {
+				// determine position in repeating pattern relative to heap start 
+				uint8_t i = (pos - heap_start) % 5;
+				// fill
+				*pos = metadata->repeating_pattern[i]; 
 		}
 
 	}
@@ -605,8 +612,17 @@ void mm_free(void *ptr) {
 	while (!found) {
 		struct blockHeader *current_header = (struct blockHeader *)address;
 		// validate previous header
-		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE) {
+		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE || (current_header->size + address) > (heap_start + total_heap_size)) {
 			// corrupted 
+			current_header->damaged = 1;
+		}
+		if (current_header->allocated != 0 && current_header->allocated != 1) {
+			current_header->damaged = 1;
+		}
+		if (current_header->allocated == 1 && current_header->requested_size == 0) {
+			current_header->damaged = 1;
+		}
+		if (current_header->allocated == 0 && current_header->requested_size != 0) {
 			current_header->damaged = 1;
 		}
 		
@@ -618,6 +634,15 @@ void mm_free(void *ptr) {
 				current_header->size += header->size;
 				// update metadata
 				metadata->available_memory += ALIGNED_HEADER_SIZE;
+
+				// fill header with repeating pattern 
+				for (uint8_t *pos = header_ptr; pos < ALIGNED_HEADER_SIZE; pos++) {
+					// determine position in repeating pattern relative to heap start 
+					uint8_t i = (pos - heap_start) % 5;
+					// fill
+					*pos = metadata->repeating_pattern[i]; 
+	}
+
 			};
 
 			break;
@@ -629,14 +654,5 @@ void mm_free(void *ptr) {
 			break;
 		}
 	};
-
-
-
-	// -----------------------------------------------
-	// TODO: fill repeating pattern into removed headers from coalescing
-
-
-
-	// -----------------------------------------------
 
 }
