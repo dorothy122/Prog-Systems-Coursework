@@ -18,3 +18,5 @@ The dummy definition below is provided only as an example. It will not appear in
 [uintptr_t]: https://www.tutorialpedia.org/blog/what-is-the-uintptr-t-data-type/
 
 [checksums]: https://www.geeksforgeeks.org/computer-networks/error-detection-code-checksum/
+
+[-shared]: https://stackoverflow.com/questions/8096015/creating-a-simple-makefile-to-build-a-shared-library

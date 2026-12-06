@@ -1,12 +1,22 @@
 DEPS = allocator.h
-OBJS = allocator.o
+SRC = allocator.c
+LIB = liballocator.so
+TEST_SRC = testharness.c
+TEST = testharness
 
-program: $(OBJS)
-	gcc $^ -o $@
+CC = gcc
 
-allocator.o: allocator.c $(DEPS)
-	gcc -c $< -o $@
+all: $(LIB) $(TEST)
+
+$(LIB): $(SRC) $(DEPS)
+	$(CC) -shared -fPIC $< -o $@
+
+$(TEST): $(TEST_SRC) $(LIB)
+	$(CC) $< ./$(LIB) -o $@
+
+test: all
+	./$(TEST)
 
 clean: 
-	rm -f program $(OBJS)
+	rm -f $(LIB) $(TEST)
 
