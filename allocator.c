@@ -467,7 +467,8 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	}
 
 	// check if src is in the heap (overlap)
-	if (src < (heap_start + total_heap_size) && (src + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
+	const uint8_t *to_write = (uint8_t *)src;
+	if (to_write < (heap_start + total_heap_size) && (to_write + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
 		return 0;
 	}
 
@@ -480,7 +481,6 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	// -----------
 	// -- write --
 	// -----------
-	const uint8_t *to_write = (uint8_t *)src;
 	uint8_t *pos = byte_ptr + offset;
 	int bytes_written = 0;
 
