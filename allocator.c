@@ -218,6 +218,9 @@ void* mm_malloc(size_t size) {
 					header->requested_size = size;
 
 					// update available memory in metatdata
+					if (metadata->available_memory < alignedSize) {
+						return NULL;
+					}
 					metadata->available_memory -= alignedSize;
 
 					// create new header for the new block of free space
@@ -242,7 +245,11 @@ void* mm_malloc(size_t size) {
 
 
 						// update metadata 
+						if (metadata->available_memory < ALIGNED_HEADER_SIZE) {
+							return NULL;
+						}
 						metadata->available_memory -= ALIGNED_HEADER_SIZE;
+
 					}
 					else {
 						metadata->available_memory -= new_size;
@@ -300,7 +307,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	if (ptr == NULL) { 
 		return 0;
 	};
-	ptr = (uint8_t *)ptr; // AI ERROR: casting ptr doesnt change its type? so its still arithmetic on void* ?? gcc allows this though so need to use that maybe?? also same error in mme_write and mm_free
+	uint8_t *byte_ptr = (uint8_t *)ptr; 
 	uintptr_t int_ptr = (uintptr_t)ptr;
 	uintptr_t int_heap_start = (uintptr_t)heap_start;
 
@@ -322,7 +329,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	uint8_t *a = heap_start;
 	// iterate through heap blocks 
 	while (!done) {
-		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
+		if ((byte_ptr - ALIGNED_HEADER_SIZE) == a) {
 			break;
 		}
 
@@ -340,7 +347,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		}
 	}
 
-	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
+	uint8_t *header_ptr = byte_ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 	
 	// check if header is corrupted
@@ -380,8 +387,8 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	};
 
 	// check if buf is in the heap (overlap)
-	// AI ERROR: buf is void so can i do arithmetic?
-	if (buf < (heap_start + total_heap_size) && (buf + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
+	uint8_t *destination = (uint8_t *)buf;
+	if (destination < (heap_start + total_heap_size) && (destination + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
 		return 0;
 	}
 
@@ -393,9 +400,8 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	// ----------------
 	// copy data to buf 
 	// ----------------
-	uint8_t *start_pos = ptr + offset; 
+	uint8_t *start_pos = byte_ptr + offset; 
 	int bytes_read = 0;
-	uint8_t *destination = (uint8_t *)buf;
 
 	for (size_t i = 0; i < len; i++) { 
 		*(destination + i) = *(start_pos + i);
@@ -434,7 +440,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	if (ptr == NULL) { 
 		return 0;
 	};
-	ptr = (uint8_t *)ptr; // for byte incremenets // AI ERROR: casting doesnt change from void so invalid arithemtic like above
+	uint8_t *byte_ptr = (uint8_t *)ptr; // for byte incremenets 
 	
 	uintptr_t int_ptr = (uintptr_t)ptr; // for pointer comparisions 
 	uintptr_t int_heap_start = (uintptr_t)heap_start;
@@ -459,7 +465,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 	// iterate through heap blocks 
 	while (!done) {
-		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
+		if ((byte_ptr - ALIGNED_HEADER_SIZE) == a) {
 			break ;
 		}
 
@@ -478,7 +484,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	}
 
 
-	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
+	uint8_t *header_ptr = byte_ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 
 	// check is header is corrupted
@@ -532,7 +538,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	// -- write --
 	// -----------
 	const uint8_t *to_write = (uint8_t *)src;
-	uint8_t *pos = ptr + offset;
+	uint8_t *pos = byte_ptr + offset;
 	int bytes_written = 0;
 
 	for(size_t i = 0; i < len; i++) {
@@ -551,6 +557,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
+	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
+
+	// check if metatdata block is corrupted 
+	if (validate_metadata(metadata) == 0) {
+		return;
+	}
+
 	// check mm_init has been previously called
 	if (heap_start == NULL) {
 		return;
@@ -589,13 +602,6 @@ void mm_free(void *ptr) {
 		}
 	}
 
-	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
-
-	// check if metatdata block is corrupted 
-	if (validate_metadata(metadata) == 0) {
-		return;
-	}
-
 	// get the header at ptr (backtrack headerSize)
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
@@ -632,6 +638,9 @@ void mm_free(void *ptr) {
 	header->requested_size = 0;
 
 	// update available memory
+	if (metadata->available_memory + header->size > total_heap_size) {
+		return;
+	}
 	metadata->available_memory += (header->size - ALIGNED_HEADER_SIZE);
 
 	// loop through each pos in the block
@@ -670,6 +679,9 @@ void mm_free(void *ptr) {
 			if (next_header->allocated == 0 && next_header->damaged == 0 && next_header->payload_damaged == 0) {
 				header->size = header->size + next_header->size;
 				// update metadata
+				if (metadata->available_memory > total_heap_size) {
+					return;
+				}
 				metadata->available_memory += ALIGNED_HEADER_SIZE;
 
 				// fill header with repeating pattern 
@@ -715,6 +727,9 @@ void mm_free(void *ptr) {
 				if (current_header->allocated == 0 && current_header->damaged == 0 && current_header->payload_damaged == 0) {
 					current_header->size += header->size;
 					// update metadata
+					if (metadata->available_memory > total_heap_size) {
+						return;
+					}
 					metadata->available_memory += ALIGNED_HEADER_SIZE;
 
 					// fill header with repeating pattern 
@@ -807,23 +822,33 @@ int validate_header(struct blockHeader *header) {
 		}
 		else if (header->size <= ALIGNED_HEADER_SIZE) {
 			header->damaged = 1;
+			return 0;
 		}
 		// if corrupted header or no data in this block
 		else if (header->size > total_heap_size || header->size == 0 || (uint8_t *)header + header->size > heap_start + total_heap_size) {
 			header->damaged = 1;
+			return 0;
 		}
 		// check requested_size not corrupted
 		else if (header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
 			header->damaged = 1;
+			return 0;
 		}
 		else if (header->allocated != 0 && header->allocated != 1){
 			header->damaged = 1;
+			return 0;
 		}
 		else if (header->allocated == 0 && header->requested_size != 0) {
 			header->damaged = 1;
+			return 0;
 		}
 		else if (header->allocated == 1 && header->requested_size == 0) {
 			header->damaged = 1;
+			return 0;
+		}
+		else if(((uint8_t *)header - heap_start)%40 != 0) {
+			// validate alignment 
+			return 0;
 		}
 	}
 	if (header->damaged != 0) {
@@ -883,6 +908,9 @@ int validate_payload(struct blockHeader *header) {
 
 		// update available memory is payload was damaged
 		if (header->payload_damaged == 1 && header->allocated == 0) {
+			if (metadata->available_memory > header->size -ALIGNED_HEADER_SIZE) {
+				return 0;
+			}
 			metadata->available_memory -= header->size - ALIGNED_HEADER_SIZE;
 			metadata->metadata_checksum = calculate_metadata_checksum(metadata);
 		}
