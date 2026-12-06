@@ -32,63 +32,6 @@ const size_t ALIGNED_HEADER_SIZE = ((sizeof(struct blockHeader) + ALIGNEMENT_REQ
 const size_t ALIGNED_METADATA_SIZE = ((sizeof(struct heapHeader) + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 
 
-
-
-
-int main() {
-
-	// example testharness that just initialises a heap with a repeating pattern 
-	uint8_t heap[400];
-	uint8_t pattern[5] = {0xA5, 0x5A, 0xC3, 0x3C, 0x96};
-	for (int i = 0; i < 400; i++) {
-		heap[i] = pattern[i%5];
-	};
-
-	int result = mm_init(heap, sizeof(heap));
-	printf("\nAligned header size: %d", ALIGNED_HEADER_SIZE);
-
-	// ------------
-	// test malloc
-	// ------------
-	uint8_t *p = mm_malloc(10);
-	printf("\nmalloc: %p", p); // check returns an address
-	
-	// check header properties 
-	struct blockHeader *header = (struct blockHeader *)(p-ALIGNED_HEADER_SIZE);
-	printf("\nallocated: %d", header->allocated);
-	printf("\nsize: %zu", header->size); // should = 40 + ALIGNED_HEADER_SIZE?
-
-	// check block splitting
-	uint8_t *ptr = p + header->size - ALIGNED_HEADER_SIZE;
-	struct blockHeader *next_header = (struct blockHeader *)ptr;
-	printf("\n");
-	printf("\nnext header allocated: %d", next_header->allocated);
-	printf("\nnext header size: %zu", next_header->size);
-
-
-	// write some data
-	for (int i = 0; i < 10; i++) {
-		p[i] = 5;
-	};
-	// confirm it was written
-	for (uint8_t i = 0; i < 10; i++) {
-		printf("\n%d", p[i]);
-	}
-	
-	// ---------
-	// test free
-	// ---------
-
-	// check correctly replaces the pattern 
-	mm_free(p);
-	for (uint8_t i = 0; i < 10; i++) {
-		printf("\n%d", p[i]);
-	}
-
-
-};
-
-
 int mm_init(uint8_t *heap, size_t heap_size) {
 	// Initialise the allocator over the supplied memory region. 
 	// Returns 0 on success and non-zero on failure. 
@@ -212,16 +155,16 @@ void* mm_malloc(size_t size) {
 					// ensure start pointer aligned 
 					uint8_t *assignedPos = pos + ALIGNED_HEADER_SIZE;
 
-					// set block header info
-					header->allocated = 1;
-					header->size = ALIGNED_HEADER_SIZE + alignedSize;
-					header->requested_size = size;
-
 					// update available memory in metatdata
 					if (metadata->available_memory < alignedSize) {
 						return NULL;
 					}
 					metadata->available_memory -= alignedSize;
+
+					// set block header info
+					header->allocated = 1;
+					header->size = ALIGNED_HEADER_SIZE + alignedSize;
+					header->requested_size = size;
 
 					// create new header for the new block of free space
 					uint8_t *new_block;
@@ -233,6 +176,10 @@ void* mm_malloc(size_t size) {
 						// make new header
 						struct blockHeader *new_header = (struct blockHeader *)new_block;
 						
+						if (metadata->available_memory < ALIGNED_HEADER_SIZE) {
+							return NULL;
+						}
+
 						new_header->size = new_size;
 						new_header->allocated = 0;
 						new_header->requested_size = 0;
@@ -243,11 +190,7 @@ void* mm_malloc(size_t size) {
 						new_header->payload_checksum = 0;
 						new_header->header_checksum = calculate_header_checksum(new_header);
 
-
 						// update metadata 
-						if (metadata->available_memory < ALIGNED_HEADER_SIZE) {
-							return NULL;
-						}
 						metadata->available_memory -= ALIGNED_HEADER_SIZE;
 
 					}
@@ -423,7 +366,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 	// check mm_init has been previously called
 	if (heap_start == 0) {
-		return NULL;
+		return 0;
 	}
 
 	// -------------------
@@ -559,13 +502,13 @@ void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
 	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
 
-	// check if metatdata block is corrupted 
-	if (validate_metadata(metadata) == 0) {
+	// check mm_init has been previously called
+	if (heap_start == NULL) {
 		return;
 	}
 
-	// check mm_init has been previously called
-	if (heap_start == NULL) {
+	// check if metatdata block is corrupted 
+	if (validate_metadata(metadata) == 0) {
 		return;
 	}
 
@@ -573,8 +516,8 @@ void mm_free(void *ptr) {
 	if (ptr == NULL) {
 		return;
 	}
-	ptr = (uint8_t *)ptr;
-	if ((ptr - ALIGNED_HEADER_SIZE) < heap_start || ptr >= (heap_start + total_heap_size)) {
+	uint8_t *byte_ptr = (uint8_t *)ptr;
+	if ((byte_ptr - ALIGNED_HEADER_SIZE) < heap_start || byte_ptr >= (heap_start + total_heap_size)) {
 		return;
 	}
 
@@ -603,7 +546,7 @@ void mm_free(void *ptr) {
 	}
 
 	// get the header at ptr (backtrack headerSize)
-	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
+	uint8_t *header_ptr = byte_ptr - ALIGNED_HEADER_SIZE;
 	struct blockHeader *header = (struct blockHeader *)header_ptr;
 
 
@@ -620,7 +563,7 @@ void mm_free(void *ptr) {
 	// --------------------------
 	// fill with repeating values
 	// --------------------------
-	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
+	uint8_t *end = byte_ptr + header->size - ALIGNED_HEADER_SIZE;
 
 	// if end is past the end of the heap, then its corrupted so stop
 	if ((end) > (heap_start + total_heap_size)) {
@@ -644,7 +587,7 @@ void mm_free(void *ptr) {
 	metadata->available_memory += (header->size - ALIGNED_HEADER_SIZE);
 
 	// loop through each pos in the block
-	for (uint8_t *pos = ptr; pos < end; pos++) {
+	for (uint8_t *pos = byte_ptr; pos < end; pos++) {
 		// determine position in repeating pattern relative to heap start 
 		uint8_t i = (pos - heap_start) % 5;
 		// fill
@@ -665,7 +608,9 @@ void mm_free(void *ptr) {
 		if ((end + ALIGNED_HEADER_SIZE) < (heap_start + total_heap_size)) {
 			// check if NEXT BLOCK free 
 			struct blockHeader *next_header = (struct blockHeader *)end;
-
+			if (next_header->allocated != 0) {
+				break;
+			}
 			// check if next block is corrupted
 			if (validate_header(next_header) == 0) {
 				break;
@@ -676,7 +621,7 @@ void mm_free(void *ptr) {
 				break;
 			}
 
-			if (next_header->allocated == 0 && next_header->damaged == 0 && next_header->payload_damaged == 0) {
+			if (next_header->damaged == 0 && next_header->payload_damaged == 0) {
 				header->size = header->size + next_header->size;
 				// update metadata
 				if (metadata->available_memory > total_heap_size) {
@@ -703,7 +648,7 @@ void mm_free(void *ptr) {
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
 	// but not if the current block is the first block (so no previous block)
-	if (ptr != heap_start + ALIGNED_HEADER_SIZE) {
+	if (byte_ptr != heap_start + ALIGNED_HEADER_SIZE) {
 		int found = 0;
 		uint8_t *address = heap_start;
 		while (!found) {
@@ -718,13 +663,17 @@ void mm_free(void *ptr) {
 			if ((address + current_header->size) == header_ptr) {
 				found = 1;
 
+				if (current_header->allocated != 0) {
+					break;
+				}
+
 				// Check is payload is corrupted
 				if (validate_payload(current_header) == 0) {
 					break;
 				}
 
 				// if allocated, join blocks
-				if (current_header->allocated == 0 && current_header->damaged == 0 && current_header->payload_damaged == 0) {
+				if (current_header->damaged == 0 && current_header->payload_damaged == 0) {
 					current_header->size += header->size;
 					// update metadata
 					if (metadata->available_memory > total_heap_size) {
@@ -811,46 +760,49 @@ uint32_t calculate_metadata_checksum(struct heapHeader *metadata) {
 
 
 int validate_header(struct blockHeader *header) {
-	if (header->damaged == 0) {
-		if ((heap_start + total_heap_size) < ((uint8_t *)header + ALIGNED_HEADER_SIZE) || heap_start > ((uint8_t *)header)) {
-			return 0;
-		}
-		// calculate + check header checksum
-		else if (header->header_checksum != calculate_header_checksum(header)) {
-			header->damaged = 1;
-			return 0;
-		}
-		else if (header->size <= ALIGNED_HEADER_SIZE) {
-			header->damaged = 1;
-			return 0;
-		}
-		// if corrupted header or no data in this block
-		else if (header->size > total_heap_size || header->size == 0 || (uint8_t *)header + header->size > heap_start + total_heap_size) {
-			header->damaged = 1;
-			return 0;
-		}
-		// check requested_size not corrupted
-		else if (header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
-			header->damaged = 1;
-			return 0;
-		}
-		else if (header->allocated != 0 && header->allocated != 1){
-			header->damaged = 1;
-			return 0;
-		}
-		else if (header->allocated == 0 && header->requested_size != 0) {
-			header->damaged = 1;
-			return 0;
-		}
-		else if (header->allocated == 1 && header->requested_size == 0) {
-			header->damaged = 1;
-			return 0;
-		}
-		else if(((uint8_t *)header - heap_start)%40 != 0) {
-			// validate alignment 
-			return 0;
-		}
+	if ((heap_start + total_heap_size) < ((uint8_t *)header + ALIGNED_HEADER_SIZE) || heap_start > ((uint8_t *)header)) {
+		return 0;
 	}
+	// calculate + check header checksum
+	else if (header->header_checksum != calculate_header_checksum(header)) {
+		header->damaged = 1;
+		return 0;
+	}
+	else if(((uint8_t *)header - heap_start)%ALIGNEMENT_REQU != 0) {
+		// validate alignment 
+		return 0;
+	}
+	else if (header->damaged == 1) {
+		return 0;
+	}
+	else if (header->size <= ALIGNED_HEADER_SIZE) {
+		header->damaged = 1;
+		return 0;
+	}
+	// if corrupted header or no data in this block
+	else if (header->size > total_heap_size || header->size == 0 || (uint8_t *)header + header->size > heap_start + total_heap_size) {
+		header->damaged = 1;
+		return 0;
+	}
+	// check requested_size not corrupted
+	else if (header->requested_size > header->size - ALIGNED_HEADER_SIZE) {
+		header->damaged = 1;
+		return 0;
+	}
+	else if (header->allocated != 0 && header->allocated != 1){
+		header->damaged = 1;
+		return 0;
+	}
+	else if (header->allocated == 0 && header->requested_size != 0) {
+		header->damaged = 1;
+		return 0;
+	}
+	else if (header->allocated == 1 && header->requested_size == 0) {
+		header->damaged = 1;
+		return 0;
+	}
+
+
 	if (header->damaged != 0) {
 		return 0;
 	}
@@ -876,9 +828,7 @@ int validate_metadata(struct heapHeader *metadata) {
 
 int validate_payload(struct blockHeader *header) {
 	uint8_t *pos = (uint8_t *)header;
-
 	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
-
 
 	if (header->damaged == 0 && header->payload_damaged == 0) {
 		// calculate + check payload checksum
@@ -905,10 +855,9 @@ int validate_payload(struct blockHeader *header) {
 				}
 			}
 		}
-
 		// update available memory is payload was damaged
 		if (header->payload_damaged == 1 && header->allocated == 0) {
-			if (metadata->available_memory > header->size -ALIGNED_HEADER_SIZE) {
+			if (metadata->available_memory < header->size - ALIGNED_HEADER_SIZE) {
 				return 0;
 			}
 			metadata->available_memory -= header->size - ALIGNED_HEADER_SIZE;
