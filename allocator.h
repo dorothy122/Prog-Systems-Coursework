@@ -13,6 +13,9 @@ void mm_free(void *ptr);
 uint32_t calculate_checksum(const uint8_t *ptr, size_t len);
 uint32_t calculate_header_checksum(struct blockHeader *header);
 uint32_t calculate_metadata_checksum(struct heapHeader *metadata);
+int validate_header(struct blockHeader *header);
+int validate_metadata(struct heapHeader *metadata);
+int validate_payload(struct blockHeader *header);
 
 // optional:
 // void *mm_realloc(void *ptr, size_t new_size);
