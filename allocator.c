@@ -927,10 +927,25 @@ uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
 
 uint32_t calculate_header_checksum(struct blockHeader *header) {
 	// dont include header_checksum
+	uint32_t checksum = 0;
+
+	checksum += calculate_checksum( (uint8_t *)&header->size, sizeof(header->size));
+	checksum += calculate_checksum( (uint8_t *)&header->allocated, sizeof(header->allocated));
+	checksum += calculate_checksum( (uint8_t *)&header->damaged, sizeof(header->damaged));
+	checksum += calculate_checksum( (uint8_t *)&header->payload_checksum, sizeof(header->payload_checksum));
+	checksum += calculate_checksum( (uint8_t *)&header->requested_size, sizeof(header->requested_size));
+
+	return checksum;
 }
 
 uint32_t calculate_metadata_checksum(struct heapHeader *metadata) {
 	// dont include metadata_checksum
+	uint32_t checksum = 0;
+
+	checksum += calculate_checksum( (uint8_t *)&metadata->available_memory, sizeof(metadata->available_memory));
+	checksum += calculate_checksum(metadata->repeating_pattern, 5);
+
+	return checksum;
 }
 
 
