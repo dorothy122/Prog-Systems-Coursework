@@ -866,3 +866,21 @@ int validate_payload(struct blockHeader *header) {
 	}
 }
 
+
+//////////////////////////////////////////////////////////////////
+
+// calculate total size of headers
+size_t calculate_headers_size() {
+	size_t total = ALIGNED_METADATA_SIZE;
+
+	// iterate the heap to add block headers
+	uint8_t *ptr = heap_start;
+	while (ptr + ALIGNED_HEADER_SIZE < heap_start + total_heap_size) {
+		struct blockHeader *header = (struct blockHeader *)ptr;
+		total += ALIGNED_HEADER_SIZE;
+		ptr += header->size;
+	}
+
+	return total;
+}
+

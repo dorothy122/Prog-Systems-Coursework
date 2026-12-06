@@ -1,0 +1,126 @@
+#include "allocator.c"
+#include "allocator.h"
+
+#define MAX_SLOTS 256    /* slot numbers are 0..255 */
+#define LINE_SIZE 65536  /* the longest scenario line we accept, in characters */
+#define MAX_ARGS 10      /* the most arguments one scenario line may have */
+#define GUARD_SIZE 64    /* number of guard bytes on EACH side of the heap */
+#define GUARD_BYTE 0xD7  /* the value stored in every guard byte (an arbitrary choice) */
+#define ALIGNMENT 40     /* returned pointers must be a multiple of 40 from the heap's start */
+
+typedef struct {
+    uint8_t *ptr;      /* the payload pointer your mm_malloc returned */
+    size_t size;       /* how many bytes were requested */
+    uint8_t *expected; /* the harness's own copy of the bytes that should be stored */
+    uint8_t *known;    /* known[i] is 1 once expected[i] has been written, else 0 */
+    uint8_t *last_ptr; /* the pointer most recently freed from this slot (for FREE_AGAIN) */
+    int active;        /* 1 while the allocation is live, 0 when the slot is unused or freed */
+} Slot;
+
+/* The harness's global state: the single heap, the slot table and some counters. */
+static uint8_t *g_block;  /* the whole memory block: guard + heap + guard (see create_heap) */
+static uint8_t *g_heap;   /* the middle part of g_block: the heap handed to your mm_init */
+static size_t g_size;     /* the size of the heap in bytes (not counting the guards) */
+static size_t g_line;     /* the scenario line currently being run, used in messages */
+static Slot g_slots[MAX_SLOTS];                         /* one entry per slot number */
+static unsigned long g_passes, g_failures, g_calls;     /* totals shown in the final summary */
+
+static uint8_t PATTERN[5] = {0xA5, 0x5A, 0xC3, 0x3C, 0x96};
+
+main() {
+
+	// initalise a heap 
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed \n");
+		return 1;
+	}
+
+
+	// memory utilisation test
+	memory_utilisation(100);
+
+
+
+
+
+
+}
+
+
+
+static void fill_pattern(uint8_t *memory, size_t size) {
+    size_t i;
+    for (i = 0; i < size; i++) {
+        memory[i] = PATTERN[i % 5];   /* i % 5 cycles through 0,1,2,3,4,0,1,2,... */
+    }
+}
+
+
+static int create_heap(size_t size) {
+    int result;
+    if (size == 0) {
+        return 0;
+    }
+    /* Refuse sizes so large that adding the guards would wrap around. */
+    if (size > SIZE_MAX - 2 * GUARD_SIZE) {
+        return 0;
+    }
+
+    /* One block big enough for: guard + heap + guard. */
+    g_block = malloc(size + 2 * GUARD_SIZE);
+    if (g_block == NULL) {
+        return 0;
+    }
+	
+	g_size = size;
+	g_heap = malloc(size);
+
+    fill_pattern(g_heap, size);   /* the heap starts out holding the repeating pattern */
+    
+	if (mm_init(g_heap, size) != 0) {
+		// failure so reset
+		free(g_heap);
+		g_heap = NULL;
+		g_size = 0;
+		return 0;
+	}; 
+
+
+    return 1;
+}
+
+
+
+// --------------------------------------------
+// numerical tests
+
+// memory utilisation
+void memory_utilisation(size_t size) {
+	int requested_bytes = 0;
+	int count = 0;
+
+	// repeatedly allocate memory until it cant add any more
+	while (1) {
+		// run malloc 
+		int result = mm_malloc(size);
+		if (result == NULL) {
+			break;
+		}
+
+		requested_bytes += size;
+		count += 1;
+	}
+
+	// calculate numerical data
+
+	float payload_utilisation;
+	float metadata_overhead;
+
+	payload_utilisation = 100.0*(requested_bytes/g_size);
+
+	metadata_overhead = 100.0*(calculate_headers_size()/g_size );
+
+	// output results 
+	printf("payload utilisation: %.2f %%\n", payload_utilisation);
+	printf("metadata overhead: %.2f %%\n", metadata_overhead);
+}
