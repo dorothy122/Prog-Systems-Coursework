@@ -52,7 +52,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 
 	// remember where the heap start and its size (parameters)
 	heap_start = heap + ALIGNED_METADATA_SIZE;
-	total_heap_size = heap_size - ALIGNED_METADATA_SIZE; 
+	total_heap_size = heap_size - ALIGNED_METADATA_SIZE - (heap_size%ALIGNEMENT_REQU); 
 
 	// detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 	for (int i = 0; i < 5; i++) {
@@ -500,13 +500,13 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
-	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
-
 	// check mm_init has been previously called
+	
 	if (heap_start == NULL) {
 		return;
 	}
 
+	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
 	// check if metatdata block is corrupted 
 	if (validate_metadata(metadata) == 0) {
 		return;
@@ -723,13 +723,6 @@ uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
 		checksum += ptr[i];
 	};
 
-
-	// ---------------------------------
-	// AI ERROR: need to check if padding is corrupted? use repeating pattern? add parameter for header->size?
-
-
-
-	// --------------------------------
 	return checksum;
 
 };
@@ -763,16 +756,16 @@ int validate_header(struct blockHeader *header) {
 	if ((heap_start + total_heap_size) < ((uint8_t *)header + ALIGNED_HEADER_SIZE) || heap_start > ((uint8_t *)header)) {
 		return 0;
 	}
+	else if(((uint8_t *)header - heap_start)%ALIGNEMENT_REQU != 0) {
+		// validate alignment 
+		return 0;
+	}
 	// calculate + check header checksum
 	else if (header->header_checksum != calculate_header_checksum(header)) {
 		header->damaged = 1;
 		return 0;
 	}
-	else if(((uint8_t *)header - heap_start)%ALIGNEMENT_REQU != 0) {
-		// validate alignment 
-		return 0;
-	}
-	else if (header->damaged == 1) {
+	else if (header->damaged != 0) {
 		return 0;
 	}
 	else if (header->size <= ALIGNED_HEADER_SIZE) {
@@ -780,7 +773,7 @@ int validate_header(struct blockHeader *header) {
 		return 0;
 	}
 	// if corrupted header or no data in this block
-	else if (header->size > total_heap_size || header->size == 0 || (uint8_t *)header + header->size > heap_start + total_heap_size) {
+	else if (header->size%ALIGNEMENT_REQU != 0 || header->size > total_heap_size || header->size == 0 || (uint8_t *)header + header->size > heap_start + total_heap_size) {
 		header->damaged = 1;
 		return 0;
 	}
@@ -872,3 +865,4 @@ int validate_payload(struct blockHeader *header) {
 		return 1;
 	}
 }
+
