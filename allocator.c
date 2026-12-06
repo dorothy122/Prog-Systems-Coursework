@@ -108,7 +108,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 
 	// remember where the heap start and its size (parameters)
 	heap_start = heap + ALIGNED_METADATA_SIZE;
-	total_heap_size = heap_size - ALIGNED_METADATA_SIZE;
+	total_heap_size = heap_size - ALIGNED_METADATA_SIZE; // AI ERROR : is head_size aligned??
 
 	// detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 	for (int i = 0; i < 5; i++) {
@@ -153,6 +153,7 @@ void* mm_malloc(size_t size) {
 	};
 
 	// align size
+	// AI ERROR: need to check size isnt massive first - possible overflow error - havent validated size at all
 	size_t alignedSize = ((size + ALIGNEMENT_REQU - 1)/ALIGNEMENT_REQU)*ALIGNEMENT_REQU;
 
 	// check if enough space left
@@ -169,7 +170,7 @@ void* mm_malloc(size_t size) {
 		// -------------------------
 		// metadata damaged so.. TODO
 
-
+ 
 		return NULL; // ????
 		// -------------------------
 	}
@@ -188,6 +189,7 @@ void* mm_malloc(size_t size) {
 
 	while (!done) {
 		// check if reached end
+		// AI ERROR : need to account for a header as well in this if condition
 		if (pos >= (heap_start + total_heap_size)) { // >= as could go past end of heap
 			done = 1;
 			break;
@@ -224,8 +226,9 @@ void* mm_malloc(size_t size) {
 			else if (header->allocated == 0 && header->requested_size != 0) {
 				header->damaged = 1;
 			}
+			// AI ERROR: check if allocated is 0 or 1 and if its 1, check requested size != 0
 		}
-
+		// AI ERROR: cant do this if already found to be damaged
 		// --------------------------------
 		// TODO: calculate + check payload checksum
 		if (header->allocated == 1) {
@@ -310,7 +313,9 @@ void* mm_malloc(size_t size) {
 			};
 		};
 
-		pos = pos + header->size; // TODO: validate header size incase its zero or corrupted (check aligned??)
+		pos = pos + header->size; 
+		// TODO: validate header size incase its zero or corrupted (check aligned??)
+		// -----------------------------------
 	};
 
 	return NULL;
@@ -330,10 +335,10 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	// -------------------
 
 	// validate ptr
-	if (ptr == NULL) {
+	if (ptr == NULL) { 
 		return 0;
 	};
-	ptr = (uint8_t *)ptr;
+	ptr = (uint8_t *)ptr; // AI ERROR: casting ptr doesnt change its type? so its still arithmetic on void* ?? gcc allows this though so need to use that maybe?? also same error in mme_write and mm_free
 	uintptr_t int_ptr = (uintptr_t)ptr;
 	uintptr_t int_heap_start = (uintptr_t)heap_start;
 
@@ -374,6 +379,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		// ----------------------------------
 		
 		// check block size not corrupted 
+		// AI ERROR: header->size is size_t so dont check if its NULL
 		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 		}
@@ -439,6 +445,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	};
 
 	// check if buf is in the heap (overlap)
+	// AI ERROR: buf is void so can i do arithmetic?
 	if (buf < (heap_start + total_heap_size) && (buf + len) > (heap_start - ALIGNED_METADATA_SIZE)) {
 		return 0;
 	}
@@ -461,7 +468,7 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	int bytes_read = 0;
 	uint8_t *destination = (uint8_t *)buf;
 
-	for (uint8_t i = 0; i < len; i++) {
+	for (uint8_t i = 0; i < len; i++) { // AI ERROR: possible infinite loop when uint8_t > 2555. change to size_t?
 		*(destination + i) = *(start_pos + i);
 		bytes_read += 1;
 	};
@@ -484,10 +491,10 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	// -------------------
 
 	// validate ptr
-	if (ptr == NULL) {
+	if (ptr == NULL) { 
 		return 0;
 	};
-	ptr = (uint8_t *)ptr; // for byte incremenets
+	ptr = (uint8_t *)ptr; // for byte incremenets // AI ERROR: casting doesnt change from void so invalid arithemtic like above
 	
 	uintptr_t int_ptr = (uintptr_t)ptr; // for pointer comparisions 
 	uintptr_t int_heap_start = (uintptr_t)heap_start;
@@ -529,7 +536,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		}
 		// ----------------------------------
 		
-		// check block size not corrupted 
+		// check block size not corrupted // AI ERROR: dont check == NULL as size is size_t
 		if (current_header->size == 0 || current_header->size == NULL || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 		}
@@ -626,7 +633,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 	// ----------------------------------
 
-	return len;
+	return len; // AI ERROR: len is size_t but return type is int. is this a problem?
 
 }
 
@@ -672,7 +679,7 @@ void mm_free(void *ptr) {
 		return;
 	}
 
-	if (!header->allocated) {
+	if (!header->allocated) { // AI ERROR: need it to be EXACTLY 1 
 		return;
 	}
 
@@ -755,7 +762,7 @@ void mm_free(void *ptr) {
 		// ----------------------------------
 
 		// check if next block is corrupted
-		if (next_header->size > total_heap_size || next_header->size < ALIGNED_HEADER_SIZE || (end + next_header->size) > (heap_start + total_heap_size) || (next_header->allocated != 0 && next_header->allocated != 1) || header->size == 0) {
+		if (next_header->size > total_heap_size || next_header->size < ALIGNED_HEADER_SIZE || (end + next_header->size) > (heap_start + total_heap_size) || (next_header->allocated != 0 && next_header->allocated != 1) || next_header->size == 0) {
 			// corrupted 
 			next_header->damaged = 1;
 		}
@@ -769,7 +776,7 @@ void mm_free(void *ptr) {
 				next_header->damaged = 1;
 			}
 		}
-
+		// AI ERROR: cant do this if already found to be damaged 
 		// ---------------------------------
 		// TODO: calculate + check payload checksum
 		if (next_header->allocated == 1) {
@@ -814,6 +821,7 @@ void mm_free(void *ptr) {
 	}
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
+	// AI ERROR: what if the current block is the first block (so no previous block)
 	int found = 0;
 	uint8_t *address = heap_start;
 	while (!found) {
@@ -831,6 +839,7 @@ void mm_free(void *ptr) {
 		// ----------------------------------
 		
 		// validate previous header
+		// AI ERROR: need to check if requested size > payload capacity
 		if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE || (current_header->size + address) > (heap_start + total_heap_size)) {
 			// corrupted 
 			current_header->damaged = 1;
@@ -844,7 +853,7 @@ void mm_free(void *ptr) {
 		if (current_header->allocated == 0 && current_header->requested_size != 0) {
 			current_header->damaged = 1;
 		}
-
+		// (AI ERROR) : cant do this if already found to be damaged 
 		// ---------------------------------
 		// TODO: calculate + check payload  checksum
 		if (current_header->allocated == 1) {
@@ -878,6 +887,7 @@ void mm_free(void *ptr) {
 				metadata->available_memory += ALIGNED_HEADER_SIZE;
 
 				// fill header with repeating pattern 
+				// AI ERROR: comapring pos to ALIGNED HEADER SIZE, they are of different types (byte and int)
 				for (uint8_t *pos = header_ptr; pos < ALIGNED_HEADER_SIZE; pos++) {
 					// determine position in repeating pattern relative to heap start 
 					uint8_t i = (pos - heap_start) % 5;
@@ -921,6 +931,8 @@ uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
 	};
 	return checksum;
 
+	// AI ERROR: need to check if padding is corrupted? use repeating pattern? add parameter for header->size?
+
 };
 
 uint32_t calculate_header_checksum(struct blockHeader *header) {
@@ -930,3 +942,7 @@ uint32_t calculate_header_checksum(struct blockHeader *header) {
 uint32_t calculate_metadata_checksum(struct heapHeader *metadata) {
 	// dont include metadata_checksum
 }
+
+
+// AI ERROR: can i block with a damaged payload but valid header still be reclaimed?
+
