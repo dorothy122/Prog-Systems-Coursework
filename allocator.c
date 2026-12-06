@@ -240,12 +240,18 @@ void* mm_malloc(size_t size) {
 					header->payload_damaged = 1;
 					header->header_checksum = calculate_header_checksum(header);
 				}
-				// ------------------------------------------
-				// TODO: iterate through payload to check if repeating pattern still present
+				// iterate through payload to check if repeating pattern still present
+				else {
+					for (uint8_t *a = (pos + ALIGNED_HEADER_SIZE); a < (pos + header->size); a++) {
+						int i = (a - heap_start)%5;
+						if (*a != metadata->repeating_pattern[i]) {
+							header->payload_damaged = 1;
+							header->header_checksum = calculate_header_checksum(header);
+							break;
+						}
+					}
+				}
 				
-				
-				
-				// -----------------------------------------
 
 			}
 
@@ -822,11 +828,18 @@ void mm_free(void *ptr) {
 						next_header->payload_damaged = 1;
 						next_header->header_checksum = calculate_header_checksum(next_header);
 					}
-					// ----------------------------
-					// TODO: iterate through block to check repeating pattern intact
 
-
-					// ------------------------------
+					// iterate through block to check repeating pattern intact
+					else {
+						for (uint8_t *a = (end + ALIGNED_HEADER_SIZE); a < (end + header->size); a++) {
+							int i = (a - heap_start)%5;
+							if (*a != metadata->repeating_pattern[i]) {
+								header->payload_damaged = 1;
+								header->header_checksum = calculate_header_checksum(header);
+								break;
+							}
+						}
+					}
 				}	
 
 				// update avaiable memory
@@ -915,11 +928,17 @@ void mm_free(void *ptr) {
 						current_header->header_checksum = calculate_header_checksum(current_header);
 					}
 
-					// -----------------------------
-					// TODO: iterate through block to check repeating pattern intact
-					
-					
-					// ----------------------------	
+					// iterate through block to check repeating pattern intact
+					else {
+						for (uint8_t *a = (address + ALIGNED_HEADER_SIZE); a < (address + header->size); a++) {
+							int i = (a - heap_start)%5;
+							if (*a != metadata->repeating_pattern[i]) {
+								header->payload_damaged = 1;
+								header->header_checksum = calculate_header_checksum(header);
+								break;
+							}
+						}
+					}
 				}
 
 				if (current_header->payload_damaged == 1 && current_header->allocated == 0) {
@@ -973,12 +992,15 @@ void mm_free(void *ptr) {
 
 // really simple checksum 
 uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
+	// ptr = start of payload
+	// len = size of payload
+
 	uint32_t checksum = 0;
 
 	for(size_t i = 0; i < len; i++) {
 		checksum += ptr[i];
 	};
-	return checksum;
+
 
 	// ---------------------------------
 	// AI ERROR: need to check if padding is corrupted? use repeating pattern? add parameter for header->size?
@@ -986,6 +1008,7 @@ uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
 
 
 	// --------------------------------
+	return checksum;
 
 };
 
