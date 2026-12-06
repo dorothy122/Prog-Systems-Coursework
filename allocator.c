@@ -109,7 +109,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 
 	// remember where the heap start and its size (parameters)
 	heap_start = heap + ALIGNED_METADATA_SIZE;
-	total_heap_size = heap_size - ALIGNED_METADATA_SIZE; // AI ERROR : is head_size aligned??
+	total_heap_size = heap_size - ALIGNED_METADATA_SIZE; 
 
 	// detect the reccuring 5-byte pattern - so can fill with this after freeing memory 
 	for (int i = 0; i < 5; i++) {
@@ -138,11 +138,7 @@ int mm_init(uint8_t *heap, size_t heap_size) {
 	start_header->header_checksum = calculate_header_checksum(start_header);
 	metadata_header->metadata_checksum = calculate_metadata_checksum(metadata_header);
 
-
 	return 0;
-
-
-
 }
 
 void* mm_malloc(size_t size) {
@@ -170,20 +166,10 @@ void* mm_malloc(size_t size) {
 	// check if metatdata block is corrupted 
 	if (metadata->available_memory > (total_heap_size - ALIGNED_HEADER_SIZE)) {
 		return NULL; 
-		// TODO: need to do more than that???
-
-
-		// ----------------------------------
 	}
-	
 	// check checksum
 	if (metadata->metadata_checksum != calculate_metadata_checksum(metadata)) {
-		// -------------------------
-		// metadata damaged so.. TODO
-
- 
-		return NULL; // ????
-		// -------------------------
+		return NULL;
 	}
 
 	if (metadata->available_memory < alignedSize) {
@@ -330,6 +316,9 @@ void* mm_malloc(size_t size) {
 
 		pos = pos + header->size; 
 		// TODO: validate header size incase its zero or corrupted (check aligned??)
+
+
+
 		// -----------------------------------
 	};
 
@@ -389,9 +378,13 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 		}
 		
 		// check block size corrupted 
-		if (current_header->size == 0 || current_header->size > total_heap_size) {
+		if (current_header->size <= ALIGNED_HEADER_SIZE || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 			return 0;
+		}
+				
+		if (current_header->damaged == 1) {
+			return;
 		}
 
 		a += current_header->size;
@@ -534,7 +527,6 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		}
 
 		struct blockHeader *current_header = (struct blockHeader *)a;
-		
 		// calculate + check header checksum
 		if (current_header->header_checksum != calculate_header_checksum(current_header)) {
 			current_header->damaged = 1;
@@ -546,6 +538,10 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		if (current_header->size == 0 || current_header->size > total_heap_size) {
 			current_header->damaged = 1;
 			return 0;
+		}
+
+		if (current_header->damaged == 1) {
+			return;
 		}
 
 		a += current_header->size;
@@ -621,7 +617,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 		header->payload_damaged = 1;
 		header->header_checksum = calculate_header_checksum(header);
 
-		return 0; // TODO: can you write to a block if just its payload is corrupted?
+		return 0;
 	}
 
 
@@ -648,7 +644,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 
 void mm_free(void *ptr) {
 // Release a valid allocation. Invalid frees must be handled safely.
-	
+
 	// validate ptr (not null, within the heap, is currently allocated)
 	if (ptr == NULL) {
 		return;
@@ -660,11 +656,46 @@ void mm_free(void *ptr) {
 
 	/// ------------------------------------
 	// TODO: check ptr is start of a payload
+		// check ptr is the start of the payload
+	int done = 0;
+	uint8_t *a = heap_start;
 
+	// iterate through heap blocks 
+	while (!done) {
+		if ((ptr - ALIGNED_HEADER_SIZE) == a) {
+			break ;
+		}
+		
+		struct blockHeader *current_header = (struct blockHeader *)a;
+		// calculate + check header checksum
+		if (current_header->header_checksum != calculate_header_checksum(current_header)) {
+			current_header->damaged = 1;
+			// cant trust size
+			return;
+		}
+		// check block size not corrupted 
+		if (current_header->size <= ALIGNED_HEADER_SIZE || current_header->size > total_heap_size) {
+			current_header->damaged = 1;
+			return;
+		}
+		if (current_header->damaged == 1) {
+			return;
+		}
 
+		a += current_header->size;
 
-	// will check header checksums in here
-	// --------------------------------------
+		// check if end of heap reached (so not start of payload)
+		if (a >= heap_start + total_heap_size) {
+			return;
+		}
+	}
+
+	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
+
+	// check if metatdata block is corrupted 
+	if (metadata->available_memory > (total_heap_size - ALIGNED_HEADER_SIZE)) {
+		return NULL; 
+	}
 
 	// get the header at ptr (backtrack headerSize)
 	uint8_t *header_ptr = ptr - ALIGNED_HEADER_SIZE;
@@ -699,7 +730,6 @@ void mm_free(void *ptr) {
 	// fill with repeating values
 	// --------------------------
 	uint8_t *end = ptr + header->size - ALIGNED_HEADER_SIZE;
-	struct heapHeader *metadata = (struct heapHeader *)(heap_start - ALIGNED_METADATA_SIZE);
 
 	// if end is past the end of the heap, then its corrupted so stop
 	if ((end) > (heap_start + total_heap_size)) {
@@ -714,14 +744,6 @@ void mm_free(void *ptr) {
 		return;
 	}
 
-	// check if metatdata block is corrupted 
-	if (metadata->available_memory > (total_heap_size - ALIGNED_HEADER_SIZE)) {
-		return NULL; 
-		// TODO: need to do more than that???
-
-
-		// ----------------------------------
-	}
 	// check checksum
 	if (metadata->metadata_checksum != calculate_metadata_checksum(metadata)) {
 		return; // TODO: idk what to do about corrupted metadata?
@@ -752,8 +774,8 @@ void mm_free(void *ptr) {
 	// --------------------------------------
 	// join adjacent free blocks (coalescing)
 	// --------------------------------------
-	int done = 0;
-	while (done == 0) {
+	int stop = 0;
+	while (stop == 0) {
 		// check if next block in the heap
 		if ((end + ALIGNED_HEADER_SIZE) < (heap_start + total_heap_size)) {
 			// check if NEXT BLOCK free 
@@ -838,7 +860,7 @@ void mm_free(void *ptr) {
 
 			}
 		}
-		done = 1;
+		stop = 1;
 	}
 
 	// check if PREVIOUS BLOCK is free - traverse from start until find previous block
@@ -857,18 +879,20 @@ void mm_free(void *ptr) {
 			}
 			
 			// validate previous header
-			// AI ERROR: need to check if requested size > payload capacity
 			if (current_header->size > total_heap_size || current_header->size < ALIGNED_HEADER_SIZE || (current_header->size + address) > (heap_start + total_heap_size)) {
 				// corrupted 
 				current_header->damaged = 1;
 			}
-			if (current_header->allocated != 0 && current_header->allocated != 1) {
+			else if (current_header->allocated != 0 && current_header->allocated != 1) {
 				current_header->damaged = 1;
 			}
-			if (current_header->allocated == 1 && current_header->requested_size == 0) {
+			else if (current_header->allocated == 1 && current_header->requested_size == 0) {
 				current_header->damaged = 1;
 			}
-			if (current_header->allocated == 0 && current_header->requested_size != 0) {
+			else if (current_header->allocated == 0 && current_header->requested_size != 0) {
+				current_header->damaged = 1;
+			}
+			else if (current_header->requested_size > current_header->size - ALIGNED_HEADER_SIZE) {
 				current_header->damaged = 1;
 			}
 
@@ -915,8 +939,7 @@ void mm_free(void *ptr) {
 					metadata->available_memory += ALIGNED_HEADER_SIZE;
 
 					// fill header with repeating pattern 
-					// AI ERROR: comapring pos to ALIGNED HEADER SIZE, they are of different types (byte and int)
-					for (uint8_t *pos = header_ptr; pos < ALIGNED_HEADER_SIZE; pos++) {
+					for (uint8_t *pos = header_ptr; pos < header_ptr + ALIGNED_HEADER_SIZE; pos++) {
 						// determine position in repeating pattern relative to heap start 
 						uint8_t i = (pos - heap_start) % 5;
 						// fill
@@ -942,7 +965,7 @@ void mm_free(void *ptr) {
 		}
 	}
 
-	// recalculate metdata checksum
+	// recalculate metadata checksum
 	metadata->metadata_checksum = calculate_metadata_checksum(metadata);
 
 }
@@ -957,7 +980,12 @@ uint32_t calculate_checksum(const uint8_t *ptr, size_t len) {
 	};
 	return checksum;
 
+	// ---------------------------------
 	// AI ERROR: need to check if padding is corrupted? use repeating pattern? add parameter for header->size?
+
+
+
+	// --------------------------------
 
 };
 
@@ -985,6 +1013,4 @@ uint32_t calculate_metadata_checksum(struct heapHeader *metadata) {
 	return checksum;
 }
 
-
-// AI ERROR: can i block with a damaged payload but valid header still be reclaimed?
 
