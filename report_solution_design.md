@@ -1,5 +1,3 @@
-Replace this example text with your own report.
-
 Explain the structure of your allocator, its allocation strategy, metadata, and integrity mechanisms. Refer to relevant parts of your implementation.
 
 A design figure can be included and referenced as shown below. The image should be your own hand-drawn design diagram.
@@ -29,3 +27,4 @@ Replace the example citation with citations to sources that you actually use.
 - validate the ptr is the start of a payload by iterating through the heap (in mm_read and mm_write). This is possibly time consuming for large heaps but is the similest strategy and therefore easier to implement.
 
 - use of heapHeader to store metadata inside the heap
+
