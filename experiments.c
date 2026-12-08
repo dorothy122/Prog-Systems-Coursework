@@ -1,6 +1,10 @@
 #include "allocator.c"
 #include "allocator.h"
 
+#include <stdint.h>
+#include <stdio.h>
+#include <stddef.h>
+
 #define MAX_SLOTS 256    /* slot numbers are 0..255 */
 #define LINE_SIZE 65536  /* the longest scenario line we accept, in characters */
 #define MAX_ARGS 10      /* the most arguments one scenario line may have */
@@ -27,25 +31,6 @@ static unsigned long g_passes, g_failures, g_calls;     /* totals shown in the f
 
 static uint8_t PATTERN[5] = {0xA5, 0x5A, 0xC3, 0x3C, 0x96};
 
-main() {
-
-	// initalise a heap 
-	if (!create_heap(4096)) {
-		printf("Heap initialisation failed \n");
-		return 1;
-	}
-
-
-	// memory utilisation test
-	memory_utilisation(100);
-
-
-
-
-
-
-}
-
 
 
 static void fill_pattern(uint8_t *memory, size_t size) {
@@ -66,14 +51,14 @@ static int create_heap(size_t size) {
         return 0;
     }
 
-    /* One block big enough for: guard + heap + guard. */
-    g_block = malloc(size + 2 * GUARD_SIZE);
-    if (g_block == NULL) {
-        return 0;
-    }
 	
 	g_size = size;
 	g_heap = malloc(size);
+
+	/* One block big enough for */
+    if (g_heap == NULL) {
+        return 0;
+    }
 
     fill_pattern(g_heap, size);   /* the heap starts out holding the repeating pattern */
     
@@ -102,7 +87,7 @@ void memory_utilisation(size_t size) {
 	// repeatedly allocate memory until it cant add any more
 	while (1) {
 		// run malloc 
-		int result = mm_malloc(size);
+		void *result = mm_malloc(size);
 		if (result == NULL) {
 			break;
 		}
@@ -116,11 +101,28 @@ void memory_utilisation(size_t size) {
 	float payload_utilisation;
 	float metadata_overhead;
 
-	payload_utilisation = 100.0*(requested_bytes/g_size);
+	payload_utilisation = 100.0*requested_bytes/g_size;
 
-	metadata_overhead = 100.0*(calculate_headers_size()/g_size );
+	metadata_overhead = 100.0*calculate_headers_size()/g_size;
 
 	// output results 
 	printf("payload utilisation: %.2f %%\n", payload_utilisation);
 	printf("metadata overhead: %.2f %%\n", metadata_overhead);
+}
+
+
+// ------------------------------------------------------------------
+
+int main(void) {
+
+	// initalise a heap 
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed \n");
+		return 1;
+	}
+
+
+	// memory utilisation test
+	memory_utilisation(100);
+
 }

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+
 struct blockHeader;
 struct heapHeader;
 
@@ -19,6 +20,8 @@ uint32_t calculate_metadata_checksum(struct heapHeader *metadata);
 int validate_header(struct blockHeader *header);
 int validate_metadata(struct heapHeader *metadata);
 int validate_payload(struct blockHeader *header);
+
+size_t calculate_headers_size();
 
 // optional:
 // void *mm_realloc(void *ptr, size_t new_size);
