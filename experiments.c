@@ -335,7 +335,7 @@ void free_runtime(size_t size) {
 		// start timer
 		clock_t start = clock();
 
-		for (int j = 0; j < count; j ++) {
+		for (int j = 0; j < num_allocations; j ++) {
 			uint8_t *ptr = allocations[j];
 			mm_free(ptr);
 			count += 1;
@@ -737,7 +737,7 @@ void corrupt_free_header() {
 	double unaffected_alloacted_accessability = 100.0*healthy_accessed/(allocate-1);
 	double retained_capacity = 100.0*bytes_allocated_after/bytes_allocated_before;
 
-	printf("\nCORRUPTED FREE PAYLOAD\n");
+	printf("\nCORRUPTED FREE HEADER\n");
 	printf("Detection rate: %.2f%% \n", detection_rate);
 	printf("Unaffect allocation accessability: %.2f%%\n", unaffected_alloacted_accessability);
 	printf("Retained capacity: %.2f%%\n", retained_capacity);
