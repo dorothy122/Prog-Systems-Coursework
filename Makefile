@@ -6,12 +6,15 @@ TEST = testharness
 
 CC = gcc
 
-all: $(LIB) $(TEST)
+all: $(LIB) $(TEST) experiments
 
 $(LIB): $(SRC) $(DEPS)
 	$(CC) -shared -fPIC $< -o $@
 
 $(TEST): $(TEST_SRC) $(LIB)
+	$(CC) $< ./$(LIB) -o $@
+
+experiments: experiments.c $(LIB)
 	$(CC) $< ./$(LIB) -o $@
 
 test: all
@@ -26,7 +29,8 @@ test: all
 	./$(TEST) tests/08_memory_pressure.test
 	./$(TEST) tests/09_degraded_operation.test
 	./$(TEST) tests/10_storm_demo.test
+	./experiments
 
 clean: 
-	rm -f $(LIB) $(TEST)
+	rm -f $(LIB) $(TEST) experiments
 

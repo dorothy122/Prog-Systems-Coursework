@@ -1,9 +1,9 @@
-#include "allocator.c"
 #include "allocator.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #define MAX_SLOTS 256    /* slot numbers are 0..255 */
 #define LINE_SIZE 65536  /* the longest scenario line we accept, in characters */
@@ -22,8 +22,7 @@ typedef struct {
 } Slot;
 
 /* The harness's global state: the single heap, the slot table and some counters. */
-static uint8_t *g_block;  /* the whole memory block: guard + heap + guard (see create_heap) */
-static uint8_t *g_heap;   /* the middle part of g_block: the heap handed to your mm_init */
+static uint8_t *g_heap;   /* the heap handed to your mm_init */
 static size_t g_size;     /* the size of the heap in bytes (not counting the guards) */
 static size_t g_line;     /* the scenario line currently being run, used in messages */
 static Slot g_slots[MAX_SLOTS];                         /* one entry per slot number */
@@ -74,6 +73,12 @@ static int create_heap(size_t size) {
     return 1;
 }
 
+static void destroy_heap(void) {
+    free(g_heap);
+    g_heap = NULL;
+    g_size = 0;
+}
+
 
 
 // --------------------------------------------
@@ -106,23 +111,73 @@ void memory_utilisation(size_t size) {
 	metadata_overhead = 100.0*calculate_headers_size()/g_size;
 
 	// output results 
-	printf("payload utilisation: %.2f %%\n", payload_utilisation);
+	printf("\npayload utilisation: %.2f %%\n", payload_utilisation);
 	printf("metadata overhead: %.2f %%\n", metadata_overhead);
 }
+
+
+// fragmentation
+void fragmentation(size_t size) {
+	int count = 0;
+	// store ptr to start of each allocated block
+	uint8_t *allocations[256];
+
+	// repeatedly allocate memory until it cant add any more
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+		allocations[count] = result;
+		count += 1;
+	}
+		
+	int k = 2;
+	while (k/2 <= count) {
+		// free alternating allocations 
+		for (int i = k/2 - 1; i < count; i += k) {
+			uint8_t *ptr = allocations[i];
+			mm_free(ptr);
+		}
+
+		printf("\nk = %d\n", k);
+		calculate_frag();
+
+		// update k 
+		k = k*2; 
+
+	}
+}
+
 
 
 // ------------------------------------------------------------------
 
 int main(void) {
 
+// memory utilisation test
 	// initalise a heap 
 	if (!create_heap(4096)) {
 		printf("Heap initialisation failed \n");
 		return 1;
 	}
 
-
-	// memory utilisation test
 	memory_utilisation(100);
+	destroy_heap();
+
+// fragmentation
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed \n");
+		return 1;
+	}
+
+	fragmentation(100);
+	
+	
+
+
+
 
 }

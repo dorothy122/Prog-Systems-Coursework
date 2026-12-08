@@ -868,6 +868,7 @@ int validate_payload(struct blockHeader *header) {
 
 
 //////////////////////////////////////////////////////////////////
+// functions used to collect numerical data 
 
 // calculate total size of headers
 size_t calculate_headers_size() {
@@ -882,5 +883,44 @@ size_t calculate_headers_size() {
 	}
 
 	return total;
+}
+
+void calculate_frag() {
+	size_t internal_frag = 0;
+
+	double external_frag = 0;
+	size_t total_free = 0;
+	size_t largest_free = 0;
+
+	struct blockHeader *header = (struct blockHeader *)heap_start;
+
+	while (1) {
+		// internal (allocated)
+		if (header->allocated == 1) {
+			internal_frag += header->size - ALIGNED_HEADER_SIZE - header->requested_size;
+		}
+		// external
+		else {
+			if (header->size - ALIGNED_HEADER_SIZE > largest_free) {
+				largest_free = header->size - ALIGNED_HEADER_SIZE;
+			}
+			total_free += header->size - ALIGNED_HEADER_SIZE;
+		}
+
+		// move to next header
+		if ((uint8_t *)header < heap_start + total_heap_size - header->size) {
+			header = (struct blockHeader *)((uint8_t *)header + header->size);
+		}
+		else {
+			break;
+		}
+	}
+
+	if (total_free != 0) {
+		external_frag = 100.0*(1.0 - (double)largest_free/(double)total_free);
+	}
+
+	printf("internal fragmentation: %zu\n", internal_frag);
+	printf("external fragmentation: %.2f%%\n", external_frag);
 }
 

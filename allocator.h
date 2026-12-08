@@ -22,6 +22,7 @@ int validate_metadata(struct heapHeader *metadata);
 int validate_payload(struct blockHeader *header);
 
 size_t calculate_headers_size();
+void calculate_frag();
 
 // optional:
 // void *mm_realloc(void *ptr, size_t new_size);
