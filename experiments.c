@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define MAX_SLOTS 256    /* slot numbers are 0..255 */
 #define LINE_SIZE 65536  /* the longest scenario line we accept, in characters */
@@ -151,6 +152,164 @@ void fragmentation(size_t size) {
 	}
 }
 
+void malloc_runtime(size_t size) {
+	int repeats = 1000;
+	size_t count = 0;
+	double total_elapsed = 0;
+
+	for (int i = 0; i < repeats; i++) {
+		// new header
+		if (!create_heap(4096)) {
+			printf("Heap initialisation failed\n");
+			return;
+		}
+
+		// start timer
+		clock_t start = clock();
+
+		while (1) {
+			// run malloc 
+			void *result = mm_malloc(size);
+
+			count += 1;
+
+			if (result == NULL) {
+				break;
+			}
+		}	
+
+		// end timer
+		clock_t end = clock();
+		total_elapsed += (double)(end - start)/CLOCKS_PER_SEC;
+
+		destroy_heap();
+	}
+
+	// average time
+	double malloc_time = total_elapsed / count;
+
+	printf("\nsize: %zu\n", size);
+	printf("average malloc execution time: %.3f microseconds.\n", malloc_time*1000000);
+	printf("throughput (malloc operations per sec: %.2f\n)", count/total_elapsed);
+}
+
+
+void write_runtime(size_t size) {
+	int repeats = 1000;
+	size_t count = 0;
+	double total_elapsed = 0;
+
+	// new header
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// allocate 1 block
+	void *ptr = mm_malloc(size);
+	if (ptr == NULL) {
+		destroy_heap();
+		return;
+	}
+
+	// write some data to write to heap
+	uint8_t src[size];
+	fill_pattern(src, size);
+
+	// start timer
+	clock_t start = clock();
+
+	for (int i = 0; i < repeats; i++) {
+		// run read 
+		int result = mm_write(ptr,0,src,size);
+
+		if (result != size) {
+			printf("write failed\n");
+			destroy_heap();
+			return;
+		}
+
+		count += 1;
+	}	
+
+	// end timer
+	clock_t end = clock();
+	total_elapsed += (double)(end - start)/CLOCKS_PER_SEC;
+
+	destroy_heap();
+
+	// average time
+	double write_time = total_elapsed / count;
+
+	printf("\nsize: %zu\n", size);
+	printf("average write execution time: %.3f microseconds.\n", write_time*1000000);
+	printf("throughput (write operations per sec: %.2f\n)", count/total_elapsed);
+}
+
+
+void read_runtime(size_t size) {
+	int repeats = 1000;
+	size_t count = 0;
+	double total_elapsed = 0;
+
+	// new header
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// allocate 1 block
+	void *ptr = mm_malloc(size);
+	if (ptr == NULL) {
+		destroy_heap();
+		return;
+	}
+
+	// create somewhere to store the read
+	uint8_t buf[size];
+
+	// write some data
+	uint8_t src[size];
+	fill_pattern(src, size);
+
+	if (mm_write(ptr, 0, src, size) != size) {
+		printf("write failed\n");
+		destroy_heap();
+		return;
+	}
+
+	// start timer
+	clock_t start = clock();
+
+	for (int i = 0; i < repeats; i++) {
+		// run read 
+		int result = mm_read(ptr,0,buf,size);
+
+		if (result != size) {
+			printf("read failed\n");
+			destroy_heap();
+			return;
+		}
+
+		count += 1;
+	}	
+
+	// end timer
+	clock_t end = clock();
+	total_elapsed += (double)(end - start)/CLOCKS_PER_SEC;
+
+	destroy_heap();
+
+	// average time
+	double read_time = total_elapsed / count;
+
+	printf("\nsize: %zu\n", size);
+	printf("average read execution time: %.3f microseconds.\n", read_time*1000000);
+	printf("throughput (write operations per sec: %.2f\n)", count/total_elapsed);
+}
+
+
+
 
 
 // ------------------------------------------------------------------
@@ -174,7 +333,10 @@ int main(void) {
 	}
 
 	fragmentation(100);
-	
+	destroy_heap();
+	malloc_runtime(100);
+
+
 	
 
 

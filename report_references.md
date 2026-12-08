@@ -20,3 +20,5 @@ The dummy definition below is provided only as an example. It will not appear in
 [checksums]: https://www.geeksforgeeks.org/computer-networks/error-detection-code-checksum/
 
 [-shared]: https://stackoverflow.com/questions/8096015/creating-a-simple-makefile-to-build-a-shared-library
+
+[clock]: https://www.tutorialspoint.com/c_standard_library/c_function_clock.htm
