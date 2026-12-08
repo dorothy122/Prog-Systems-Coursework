@@ -302,7 +302,7 @@ void read_runtime(size_t size) {
 	double read_time = total_elapsed / count;
 
 	printf("\naverage READ execution time: %.3f microseconds.\n", read_time*1000000);
-	printf("throughput (write operations per sec): %.2f\n", count/total_elapsed);
+	printf("throughput (read operations per sec): %.2f\n", count/total_elapsed);
 }
 
 void free_runtime(size_t size) {
@@ -311,7 +311,7 @@ void free_runtime(size_t size) {
 	double total_elapsed = 0;
 
 	for (int i = 0; i < repeats; i++) {
-		// new header
+		// new heap
 		if (!create_heap(4096)) {
 			printf("Heap initialisation failed\n");
 			return;
@@ -338,6 +338,7 @@ void free_runtime(size_t size) {
 		for (int j = 0; j < count; j ++) {
 			uint8_t *ptr = allocations[j];
 			mm_free(ptr);
+			count += 1;
 		}
 
 		// end timer
@@ -354,6 +355,395 @@ void free_runtime(size_t size) {
 	printf("throughput (free operations per sec): %.2f\n", count/total_elapsed);
 }
 
+int allocate_heap(uint8_t *allocations[], int num_allocations) {
+	// new heap
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return 0;
+	}
+
+	// write to the allocation
+	uint8_t src[320];
+	fill_pattern(src, 320);
+
+	for (int i = 0; i < num_allocations; i++) {
+		// run malloc 
+		void *result = mm_malloc(320);
+
+		if (result == NULL) {
+			destroy_heap();
+			return 0;
+		}
+
+		if (mm_write(result,0,src,320) != 320) {
+			destroy_heap();
+			return 0;
+		}
+
+		allocations[i] = result;
+	}
+
+	return 1;
+}
+
+void corrupt_payload(){
+	size_t size = 320;
+	int allocate = 5;
+
+// baseline check how many bytes can be allocated
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// fill the heap
+	size_t bytes_allocated = 0;
+
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		bytes_allocated += size;
+	}
+
+	destroy_heap();
+
+// corrupted an allocated payload
+
+	// repeat for different fault locations
+	int faults_detected = 0;
+	int healthy_accessed = 0;
+	size_t bytes_allocated_after = 0;
+	size_t bytes_allocated_before = 0;
+
+	for (int i = 0; i < allocate; i++) {
+		uint8_t *allocations[256];
+		if (!allocate_heap(allocations, allocate)) {
+			return;
+		}
+
+		bytes_allocated_before += bytes_allocated - allocate*size;
+
+		// corrupt ith allocation
+		uint8_t *ptr = allocations[i];
+		ptr[10] ^= 0x01;
+
+		// try to access (read)
+		for (int j = 0; j < allocate; j++) {
+			uint8_t buf[320];
+			int result = mm_read(allocations[j], 0, buf, size);
+
+			if (j == i) {
+				if (result == 0) {
+					faults_detected += 1;
+				}
+			}
+			else {
+				if (result == size) {
+					healthy_accessed += 1;
+				}
+			}
+		}
+
+		// try to allocate the rest 
+		while (1) {
+			// run malloc 
+			void *result = mm_malloc(320);
+
+			if (result == NULL) {
+				break;
+			}
+
+			bytes_allocated_after += size;
+		}
+
+		destroy_heap();
+	}
+
+	double detection_rate = 100.0*faults_detected/allocate;
+	double unaffected_alloacted_accessability = 100.0*healthy_accessed/(allocate*(allocate-1));
+	double retained_capacity = 100.0*bytes_allocated_after/bytes_allocated_before;
+
+	printf("\nCORRUPTED PAYLOAD\n");
+	printf("Detection rate: %.2f%% \n", detection_rate);
+	printf("Unaffect allocation accessability: %.2f%%\n", unaffected_alloacted_accessability);
+	printf("Retained capacity: %.2f%%\n", retained_capacity);
+}
+
+
+void corrupt_header() {
+	size_t size = 320;
+	int allocate = 5;
+
+// baseline check how many bytes can be allocated
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// fill the heap
+	size_t bytes_allocated = 0;
+
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		bytes_allocated += size;
+	}
+
+	destroy_heap();
+
+
+
+// repeat for different fault locations
+	int faults_detected = 0;
+	int healthy_accessed = 0;
+	size_t bytes_allocated_after = 0;
+	size_t bytes_allocated_before = 0;
+
+	for (int i = 0; i < allocate; i++) {
+		uint8_t *allocations[256];
+		if (!allocate_heap(allocations, allocate)) {
+			return;
+		}
+
+		bytes_allocated_before += bytes_allocated - allocate*size;
+
+		// corrupt ith allocated header
+		uint8_t *ptr = allocations[i];
+		ptr[-40] ^= 0x01; 
+
+		// try to access (read)
+		for (int j = 0; j < allocate; j++) {
+			uint8_t buf[320];
+			int result = mm_read(allocations[j], 0, buf, size);
+
+			if (j == i) {
+				if (result == 0) {
+					faults_detected += 1;
+				}
+			}
+			else {
+				if (result == size) {
+					healthy_accessed += 1;
+				}
+			}
+		}
+
+		// try to allocate the rest 
+		while (1) {
+			// run malloc 
+			void *result = mm_malloc(320);
+
+			if (result == NULL) {
+				break;
+			}
+
+			bytes_allocated_after += size;
+		}
+
+		destroy_heap();
+	}
+
+	double detection_rate = 100.0*faults_detected/allocate;
+	double unaffected_alloacted_accessability = 100.0*healthy_accessed/(allocate*(allocate-1));
+	double retained_capacity = 100.0*bytes_allocated_after/bytes_allocated_before;
+
+	printf("\nCORRUPTED HEADER\n");
+	printf("Detection rate: %.2f%% \n", detection_rate);
+	printf("Unaffect allocation accessability: %.2f%%\n", unaffected_alloacted_accessability);
+	printf("Retained capacity: %.2f%%\n", retained_capacity);
+}
+
+
+void corrupt_free_payload() {
+	size_t size = 320;
+	int allocate = 5;
+
+	// baseline check how many bytes can be allocated
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// fill the heap
+	size_t bytes_allocated = 0;
+
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		bytes_allocated += size;
+	}
+
+	destroy_heap();
+
+// free and corrupt a payload
+	int faults_detected = 1;
+	int healthy_accessed = 0;
+	int bytes_allocated_after = 0;
+	int bytes_allocated_before = 0;
+
+	uint8_t *allocations[256];
+	if (!allocate_heap(allocations, allocate)) {
+		return;
+	}
+
+	bytes_allocated_before += bytes_allocated - (allocate-1)*size;
+
+	// free and corrupt 
+	uint8_t *ptr = allocations[allocate/2];
+	mm_free(ptr);
+	ptr[10] ^= 0x01; 
+
+	// try to access (read)
+	for (int j = 0; j < allocate; j++) {
+		if (j == allocate/2) {
+			continue;
+		}
+		else {
+			uint8_t buf[320];
+			int result = mm_read(allocations[j], 0, buf, size);
+			if (result == size) {
+				healthy_accessed += 1;
+			}
+		}
+	}
+
+	// try to allocate the rest 
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		if (result == ptr) {
+			faults_detected = 0;
+			break;
+		}
+
+		bytes_allocated_after += size;
+	}
+
+	destroy_heap();
+
+
+	double detection_rate = 100.0*faults_detected;
+	double unaffected_alloacted_accessability = 100.0*healthy_accessed/(allocate-1);
+	double retained_capacity = 100.0*bytes_allocated_after/bytes_allocated_before;
+
+	printf("\nCORRUPTED FREE PAYLOAD\n");
+	printf("Detection rate: %.2f%% \n", detection_rate);
+	printf("Unaffect allocation accessability: %.2f%%\n", unaffected_alloacted_accessability);
+	printf("Retained capacity: %.2f%%\n", retained_capacity);
+
+}
+
+
+
+void corrupt_free_header() {
+	size_t size = 320;
+	int allocate = 5;
+
+	// baseline check how many bytes can be allocated
+	if (!create_heap(4096)) {
+		printf("Heap initialisation failed\n");
+		return;
+	}
+
+	// fill the heap
+	size_t bytes_allocated = 0;
+
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		bytes_allocated += size;
+	}
+
+	destroy_heap();
+
+// free and corrupt a payload
+	int faults_detected = 1;
+	int healthy_accessed = 0;
+	int bytes_allocated_after = 0;
+	int bytes_allocated_before = 0;
+
+	uint8_t *allocations[256];
+	if (!allocate_heap(allocations, allocate)) {
+		return;
+	}
+
+	bytes_allocated_before += bytes_allocated - (allocate-1)*size;
+
+	// free and corrupt 
+	uint8_t *ptr = allocations[allocate/2];
+	mm_free(ptr);
+	ptr[-40] ^= 0x01; 
+
+	// try to access (read)
+	for (int j = 0; j < allocate; j++) {
+		if (j == allocate/2) {
+			continue;
+		}
+		else {
+			uint8_t buf[320];
+			int result = mm_read(allocations[j], 0, buf, size);
+			if (result == size) {
+				healthy_accessed += 1;
+			}
+		}
+	}
+
+	// try to allocate the rest 
+	while (1) {
+		// run malloc 
+		void *result = mm_malloc(size);
+
+		if (result == NULL) {
+			break;
+		}
+
+		if (result == ptr) {
+			faults_detected = 0;
+			break;
+		}
+
+		bytes_allocated_after += size;
+	}
+
+	destroy_heap();
+
+
+	double detection_rate = 100.0*faults_detected;
+	double unaffected_alloacted_accessability = 100.0*healthy_accessed/(allocate-1);
+	double retained_capacity = 100.0*bytes_allocated_after/bytes_allocated_before;
+
+	printf("\nCORRUPTED FREE PAYLOAD\n");
+	printf("Detection rate: %.2f%% \n", detection_rate);
+	printf("Unaffect allocation accessability: %.2f%%\n", unaffected_alloacted_accessability);
+	printf("Retained capacity: %.2f%%\n", retained_capacity);
+
+}
+
 
 
 
@@ -367,7 +757,7 @@ int main(void) {
 	// initalise a heap 
 	for (int i = 0; i < 7; i++) {
 		size_t size = allocation_sizes[i];
-		printf("\nALLOCATION SIZE: %d\n", size);
+		printf("\nALLOCATION SIZE: %zu\n", size);
 
 		if (!create_heap(4096)) {
 			printf("Heap initialisation failed \n");
@@ -381,7 +771,7 @@ int main(void) {
 // fragmentation
 	for (int i = 0; i < 7; i++) {	
 		size_t size = allocation_sizes[i];
-		printf("\nALLOCATION SIZE: %d\n", size);
+		printf("\nALLOCATION SIZE: %zu\n", size);
 
 		if (!create_heap(4096)) {
 			printf("Heap initialisation failed \n");
@@ -395,14 +785,19 @@ int main(void) {
 // runtime 
 	for (int i = 0; i < 7; i++) {	
 		size_t size = allocation_sizes[i];
-		printf("\nALLOCATION SIZE: %d\n", size);		
+		printf("\nALLOCATION SIZE: %zu\n", size);		
 
-		malloc_runtime(100);
-		write_runtime(100);
-		read_runtime(100);
-		free_runtime(100);
+		malloc_runtime(size);
+		write_runtime(size);
+		read_runtime(size);
+		free_runtime(size);
 	}
 
-	
+// corruption
+	corrupt_payload();
+	corrupt_header();
+	corrupt_free_payload();
+	corrupt_free_header();
 
+	return 0;
 }
