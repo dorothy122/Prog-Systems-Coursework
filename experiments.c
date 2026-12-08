@@ -112,7 +112,7 @@ void memory_utilisation(size_t size) {
 	metadata_overhead = 100.0*calculate_headers_size()/g_size;
 
 	// output results 
-	printf("\npayload utilisation: %.2f %%\n", payload_utilisation);
+	printf("payload utilisation: %.2f %%\n", payload_utilisation);
 	printf("metadata overhead: %.2f %%\n", metadata_overhead);
 }
 
@@ -188,9 +188,8 @@ void malloc_runtime(size_t size) {
 	// average time
 	double malloc_time = total_elapsed / count;
 
-	printf("\nsize: %zu\n", size);
-	printf("average malloc execution time: %.3f microseconds.\n", malloc_time*1000000);
-	printf("throughput (malloc operations per sec: %.2f\n)", count/total_elapsed);
+	printf("\naverage MALLOC execution time: %.3f microseconds.\n", malloc_time*1000000);
+	printf("throughput (malloc operations per sec: %.2f\n", count/total_elapsed);
 }
 
 
@@ -241,9 +240,8 @@ void write_runtime(size_t size) {
 	// average time
 	double write_time = total_elapsed / count;
 
-	printf("\nsize: %zu\n", size);
-	printf("average write execution time: %.3f microseconds.\n", write_time*1000000);
-	printf("throughput (write operations per sec: %.2f\n)", count/total_elapsed);
+	printf("\naverage WRITE execution time: %.3f microseconds.\n", write_time*1000000);
+	printf("throughput (write operations per sec): %.2f\n", count/total_elapsed);
 }
 
 
@@ -303,9 +301,57 @@ void read_runtime(size_t size) {
 	// average time
 	double read_time = total_elapsed / count;
 
-	printf("\nsize: %zu\n", size);
-	printf("average read execution time: %.3f microseconds.\n", read_time*1000000);
-	printf("throughput (write operations per sec: %.2f\n)", count/total_elapsed);
+	printf("\naverage READ execution time: %.3f microseconds.\n", read_time*1000000);
+	printf("throughput (write operations per sec): %.2f\n", count/total_elapsed);
+}
+
+void free_runtime(size_t size) {
+	int repeats = 1000;
+	size_t count = 0;
+	double total_elapsed = 0;
+
+	for (int i = 0; i < repeats; i++) {
+		// new header
+		if (!create_heap(4096)) {
+			printf("Heap initialisation failed\n");
+			return;
+		}
+
+		// fill the heap
+		uint8_t *allocations[256];
+		size_t num_allocations = 0;
+
+		while (num_allocations < 256) {
+			// run malloc 
+			void *result = mm_malloc(size);
+
+			if (result == NULL) {
+				break;
+			}
+			allocations[num_allocations] = result;
+			num_allocations += 1;
+		}
+
+		// start timer
+		clock_t start = clock();
+
+		for (int j = 0; j < count; j ++) {
+			uint8_t *ptr = allocations[j];
+			mm_free(ptr);
+		}
+
+		// end timer
+		clock_t end = clock();
+		total_elapsed += (double)(end - start)/CLOCKS_PER_SEC;
+
+		destroy_heap();
+	}
+
+	// average time
+	double free_time = total_elapsed / count;
+
+	printf("\naverage FREE execution time: %.3f microseconds.\n", free_time*1000000);
+	printf("throughput (free operations per sec): %.2f\n", count/total_elapsed);
 }
 
 
@@ -315,31 +361,48 @@ void read_runtime(size_t size) {
 // ------------------------------------------------------------------
 
 int main(void) {
+	size_t allocation_sizes[] = {1,40,41,100,256,512,1024};
 
 // memory utilisation test
 	// initalise a heap 
-	if (!create_heap(4096)) {
-		printf("Heap initialisation failed \n");
-		return 1;
-	}
+	for (int i = 0; i < 7; i++) {
+		size_t size = allocation_sizes[i];
+		printf("\nALLOCATION SIZE: %d\n", size);
 
-	memory_utilisation(100);
-	destroy_heap();
+		if (!create_heap(4096)) {
+			printf("Heap initialisation failed \n");
+			return 1;
+		}
+
+		memory_utilisation(size);
+		destroy_heap();
+	}
 
 // fragmentation
-	if (!create_heap(4096)) {
-		printf("Heap initialisation failed \n");
-		return 1;
+	for (int i = 0; i < 7; i++) {	
+		size_t size = allocation_sizes[i];
+		printf("\nALLOCATION SIZE: %d\n", size);
+
+		if (!create_heap(4096)) {
+			printf("Heap initialisation failed \n");
+			return 1;
+		}
+
+		fragmentation(size);
+		destroy_heap();
 	}
 
-	fragmentation(100);
-	destroy_heap();
-	malloc_runtime(100);
+// runtime 
+	for (int i = 0; i < 7; i++) {	
+		size_t size = allocation_sizes[i];
+		printf("\nALLOCATION SIZE: %d\n", size);		
 
+		malloc_runtime(100);
+		write_runtime(100);
+		read_runtime(100);
+		free_runtime(100);
+	}
 
 	
-
-
-
 
 }
