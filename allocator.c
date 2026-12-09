@@ -222,7 +222,7 @@ void* mm_malloc(size_t size) {
 	return NULL;
 }
 
-int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
+size_t mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 // Read len bytes beginning at offset within an allocated payload. 
 // Return the number of bytes read, or 0 if the pointer, range or allocation is invalid or corrupted. 
 
@@ -344,17 +344,15 @@ int mm_read(void *ptr, size_t offset, void *buf, size_t len) {
 	// copy data to buf 
 	// ----------------
 	uint8_t *start_pos = byte_ptr + offset; 
-	int bytes_read = 0;
 
 	for (size_t i = 0; i < len; i++) { 
 		*(destination + i) = *(start_pos + i);
-		bytes_read += 1;
 	};
 
-	return bytes_read;
+	return len;
 }
 
-int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
+size_t mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 // Write len bytes beginning at offset within an allocated payload. 
 // Return the number of bytes written, or 0 if the pointer, range or 
 // allocation is invalid or corrupted. 
@@ -482,11 +480,9 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	// -- write --
 	// -----------
 	uint8_t *pos = byte_ptr + offset;
-	int bytes_written = 0;
 
 	for(size_t i = 0; i < len; i++) {
 		*(pos + i) = *(to_write + i);
-		bytes_written += 1;
 	}
 	
 
@@ -494,7 +490,7 @@ int mm_write(void *ptr, size_t offset, const void *src, size_t len) {
 	header->payload_checksum = calculate_checksum(ptr, header->requested_size) ;
 	header->header_checksum = calculate_header_checksum(header);
 
-	return bytes_written; 
+	return len; 
 
 }
 
