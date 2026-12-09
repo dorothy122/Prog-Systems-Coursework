@@ -1,30 +1,17 @@
-Explain the structure of your allocator, its allocation strategy, metadata, and integrity mechanisms. Refer to relevant parts of your implementation.
+### Heap Structure and Metadata
+An implicit block list is used, traversing blocks using their stored sizes (payload capacity + aligned header). This is easier to implement than explicit lists and reduces corruptible metadata. `mm_init` creates a `heapHeader` and one free block with a `blockHeader`. Headers store persistent allocation metadata [@fig:allocator_design]: `available_memory` enables early rejection of oversized allocations.
 
-A design figure can be included and referenced as shown below. The image should be your own hand-drawn design diagram.
+### Allocation 
+`mm_malloc` uses first-fit allocation, where linear traversal locates free blocks and checks block metadata: `allocated`, `size`, and damage status. Blocks are split when at least 80 bytes remain after allocation, accommodating another header and payload, both aligned to 40 bytes. 
+  
+### Freeing and Coalescing 
+`mm_free` validates blocks, updates metadata, and restores the stored repeating pattern [@fig:allocator_design]. Coalescing merges adjacent undamaged free blocks, reducing fragmentation: block sizes are combined, removed headers are restored with the repeating pattern with their sizes added to available memory. Previous blocks are located by linear traversal.
 
-![Example allocator design](example-design.png)
-{@fig:allocator-design|Example allocator design showing the main memory regions}
+### Fault Handling
+Additive checksums, recalculated after legitimate changes and checked before access, validate heap metadata, block headers, and allocated payloads. This simple checksum cannot detect every corruption. Further validation supplements this and free payloads are compared to the repeating pattern. Parameter validation includes traversal to validate allocation pointers and use of `requested_size` to restrict read/write ranges and distinguish accessible payloads from alignment padding, preventing access to padding and neighbouring blocks.
 
-As shown in [@fig:allocator-design], a figure can be referred to directly in the text.
+`damaged` and `payload_damaged` track known corruption. Damaged payloads with valid headers allow traversal but prevent reallocation and access, whereas block header damage stops traversal as its size cannot be trusted and a damaged heap header prevents all operations.
 
-To cite a technical source, use a named citation key such as:
-
-```text
-[^example2008]
-```
-
-Replace the example citation with citations to sources that you actually use.
-
-------------------------------------------------------
-
-- first-fit allocation 
-- metadata stored in header (block size + allocation status)
-- block splitting 
-- 40 byte alignment (as required)
-
-- use uintpre_t when not yet confident a pointer is in the heap, uint8_t when it is.
-
-- validate the ptr is the start of a payload by iterating through the heap (in mm_read and mm_write). This is possibly time consuming for large heaps but is the similest strategy and therefore easier to implement.
-
-- use of heapHeader to store metadata inside the heap
-
+### Diagram 
+![Allocator design](design.png)
+{@fig:allocator_design|Showing the allocator design and metadata structure.}
