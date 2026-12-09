@@ -1,17 +1,9 @@
-Replace this example text with your own report.
 
-Describe and justify any advanced algorithms, optimisation, additional functionality, or other work beyond a straightforward implementation. Where appropriate, support the discussion with measurements, a table, or a hand-drawn design figure.
+### Fault Containment 
+Corruption of headers and payloads is checked through checksums and further validation. Once a block is found to be corrupted, `damaged` and `payload_damaged` are used to track known header and payload corruption, reducing the need for further corruption checks. If a payload is found to be corrupted, it is blocked from being accessed or reused but, as its header is still valid, so traversal can still move to subsequent blocks. This explains the 100% accessibility to unaffected allocations for tested corruptions of allocated payloads. However, corrupted headers cannot be traversed past as their size cannot be guaranteed, which, despite being a limitation to this allocator, is necessary to prevent access to memory outside the heap.
 
-If an external algorithm or technique informed the work, cite it using a named citation such as:
+This shows how beneficial tracking header and payload corruption seperately is as otherwise, corrupted payloads would also limit traversal.
 
-```text
-[^example2008]
-```
-
-Or in use looks like this [^example2008].
-
------------------------------------------------------------------
- 
 
 
 
