@@ -1,23 +1,14 @@
-Replace this example text with your own account.
-
-Explain which tools, references, or external resources contributed to your implementation, how they were used, and where material was adapted or reused. The explanation must be your own writing.
-
-Where a technical source influenced your work, cite it using a named citation key, for example:
-
-```text
-[^example2008]
-```
-
----------------------------------------------------------
-
 ### Generative AI
-I used ChatGPT throughout to aid code development. 
+I used ChatGPT throughout to aid code development and clarify concepts and coursework requirements. For example, to help understand what memory alignment is, why it's required and how to utilise integer division to round and align sizes and addresses. 
 
-- help me understand what memory alignment means and how to round to make ensure enlignment
-- reviewing code throughout to help identify syntax and logical errors
+AI regularly reviewed my code to identify errors and suggest improvements. I generally used these suggestions to identify areas requiring development, combining them with my knowledge of C to implement solutions independently. When occasionally suggested code fixes were directly adapted, or comments were added to signpost needed changes, commits were labelled AI-CODE. Changes were validated through testing, using a simplified version of `testharness.c` throughout development and use of `tesharness.c` and supplied tests towards the end.
 
+### External Sources
+I researched pointer data types [^uintptr_t] to understand the of use `uintptr_t` for address comparisons and pointer validation, alongside `uint8_t *` for byte-wise heap traversal.
 
-[uintptr_t]: help understand its uses against uint8_t
-[checksums]: to learn about their benefits and implementation
-[-shared]: to learn how to use `shared` and `fPIC` in Makefiles to create a shared library
-[clock]: To learn how to time functions, used in `experiments.c` to obtain numerical runtime data.
+The benefits of checksums were explored [^checksum_knowledge] to
+decide if and how they should be implemented. Additive checksums [^additive_checksums] were selected for their simplicity and implemented independently.
+
+When creating the Makefile, use of the `-shared` and `-fPIC` tags [^-shared] were adapted from this example to produce the shared library `liballocator.so`.
+
+The `clock()` function [^clock] was used in `experiments.c` to measure the runtime of different functions for quantitative analysis.

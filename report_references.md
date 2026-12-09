@@ -1,24 +1,11 @@
-Replace the dummy reference below with your own references.
+### References
 
-A reference definition uses the same key that appears in the report:
+[^uintptr_t]: TutoialPedia, "What is uintptr_t Data Type?", 2026 https://www.tutorialpedia.org/blog/what-is-the-uintptr-t-data-type/
 
-```text
-[^example2008]: B. Example, "A Dummy Reference Used Only to Demonstrate Formatting," Journal of Examples, vol. 1, no. 2, pp. 3-4, 2008.
-```
+[^checksum_knowledge]: geeksforgeeks, "Error Detection Code - Checksum", Kawapreet, 2015 https://www.geeksforgeeks.org/computer-networks/error-detection-code-checksum/
 
-The key is not shown in the final report. References are numbered automatically as [1], [2], ... in the order in which they are first cited.
+[^additive_checksums]: Flyriver, "Additive Checksum" https://www.flyriver.com/g/additive-checksum?auth=1796812789944
 
-The dummy definition below is provided only as an example. It will not appear in the generated reference list unless `[^example2008]` is actually cited in one of the report sections.
+[^-shared]:stackoverflow, "Creating a simple Makefile to build a shared library", 2022 https://stackoverflow.com/questions/8096015/creating-a-simple-makefile-to-build-a-shared-library
 
-[^example2008]: B. Example, "A Dummy Reference Used Only to Demonstrate Formatting," *Journal of Examples*, vol. 1, no. 2, pp. 3-4, 2008.
-
-
-----------------------------------------------------------
-
-[uintptr_t]: https://www.tutorialpedia.org/blog/what-is-the-uintptr-t-data-type/
-
-[checksums]: https://www.geeksforgeeks.org/computer-networks/error-detection-code-checksum/
-
-[-shared]: https://stackoverflow.com/questions/8096015/creating-a-simple-makefile-to-build-a-shared-library
-
-[clock]: https://www.tutorialspoint.com/c_standard_library/c_function_clock.htm
+[^clock]: tutorislapoint, "C library - clock() function" https://www.tutorialspoint.com/c_standard_library/c_function_clock.htm
